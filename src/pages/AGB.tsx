@@ -21,6 +21,8 @@ export default function AGB() {
     </section>
   );
 
+  const P = ({ children }: { children: React.ReactNode }) => <p>{children}</p>;
+
   return (
     <main className="min-h-screen bg-[hsl(var(--background))] py-16 md:py-24">
       <div className="container mx-auto px-4 max-w-3xl">
@@ -29,90 +31,134 @@ export default function AGB() {
         </h1>
         <address className="not-italic text-[hsl(var(--muted-foreground))] mb-12">
           Santosha Yoga by Tessa<br />
-          Inhaber: Tessa Ratke<br />
+          Inhaberin: Tessa Ratke<br />
           Querweg 12, 25746 Süderholm<br />
           E-Mail: <a href="mailto:info@yoga-heide.de" className="text-[hsl(var(--primary))] hover:underline">info@yoga-heide.de</a><br />
-          Telefon: +49 151 28085383
+          Telefon: <a href="tel:+4915128085383" className="text-[hsl(var(--primary))] hover:underline">+49 151 28085383</a>
         </address>
 
         <div className="space-y-10">
           <Section title="1. Geltungsbereich">
-            <p>
-              Diese Allgemeinen Geschäftsbedingungen (AGB) gelten für alle Leistungen und Angebote von Santosha Yoga by
-              Tessa, insbesondere für Yogakurse, Workshops, Personal Yoga und sonstige Veranstaltungen. Mit der Buchung
-              einer Leistung erkennt der Kunde die AGB an.
-            </p>
+            <P>
+              Diese Allgemeinen Geschäftsbedingungen (AGB) gelten für sämtliche Leistungen und Angebote von Santosha Yoga
+              by Tessa, insbesondere für Yogakurse, Workshops, Specials, Personal Yoga sowie sonstige Veranstaltungen. Mit
+              der Buchung einer Leistung erkennt die Kundin bzw. der Kunde diese AGB verbindlich an.
+            </P>
           </Section>
 
           <Section title="2. Anmeldung und Buchung">
-            <ul className="list-disc pl-6 space-y-1">
-              <li>Die Anmeldung zu Yogakursen erfolgt über den Stundenplan auf der Website.</li>
-              <li>Für die Anmeldung ist die Angabe personenbezogener Daten erforderlich (z. B. Name, E-Mail-Adresse, Zahlungsinformationen).</li>
-              <li>Buchungen sind verbindlich und gelten erst nach vollständiger Bezahlung als bestätigt.</li>
-            </ul>
+            <P>
+              Die Anmeldung zu Yogakursen erfolgt über den auf der Website bereitgestellten Stundenplan. Für die Buchung
+              ist die Angabe personenbezogener Daten erforderlich (z.&nbsp;B. Name, E-Mail-Adresse,
+              Zahlungsinformationen). Buchungen sind verbindlich und gelten erst nach vollständigem Zahlungseingang als
+              bestätigt.
+            </P>
           </Section>
 
           <Section title="3. Leistungen und Gültigkeit">
-            <ul className="list-disc pl-6 space-y-1">
-              <li>Angeboten werden Gruppenstunden, 5er- und 10er-Karten sowie Personal Yoga auf Anfrage.</li>
-              <li>5er- und 10er-Karten sind maximal 1 Jahr gültig.</li>
-              <li>Sie gelten ausschließlich für reguläre Gruppen-Yoga-Stunden zum Preis von 16 € pro Einheit und sind nicht für Specials oder höherpreisige Veranstaltungen einlösbar.</li>
-              <li>Bei Erkrankung kann die Gültigkeit verlängert werden.</li>
-              <li>Karten sind übertragbar, jedoch nicht erstattungsfähig.</li>
-            </ul>
+            <P>
+              Es werden Gruppenstunden, 5er- und 10er-Karten sowie Personal Yoga nach individueller Vereinbarung
+              angeboten. 5er- und 10er-Karten haben eine Gültigkeit von maximal einem Jahr ab Kaufdatum. Karten sind
+              übertragbar, jedoch vom Umtausch und von der Rückerstattung ausgeschlossen.
+            </P>
           </Section>
 
           <Section title="4. Zahlungsbedingungen">
-            <ul className="list-disc pl-6 space-y-1">
-              <li>Die Zahlung erfolgt ausschließlich über die Website via PayPal oder Kreditkarte. In Einzelfällen sind auch Überweisungen möglich.</li>
-              <li>Der vollständige Betrag ist bei der Anmeldung zur Stunde fällig.</li>
-            </ul>
+            <P>
+              Die Zahlung erfolgt über die auf der Website bereitgestellten Zahlungsmittel (z.&nbsp;B. PayPal, Rechnung).
+              Der vollständige Betrag ist unmittelbar bei der Buchung fällig.
+            </P>
           </Section>
 
           <Section title="5. Stornierung und Rücktritt">
-            <ul className="list-disc pl-6 space-y-1">
-              <li>Eine Stornierung gebuchter Stunden ist bis 24 Stunden vor Kursbeginn kostenfrei möglich.</li>
-              <li>Bei einer späteren Absage oder Nichterscheinen wird die volle Kursgebühr berechnet.</li>
-            </ul>
+            <P>
+              Eine kostenfreie Stornierung gebuchter Stunden ist bis spätestens 24 Stunden vor Kursbeginn möglich. Bei
+              späterer Absage oder Nichterscheinen wird die volle Kursgebühr berechnet bzw. die Einheit von der Karte
+              abgezogen.
+            </P>
+            <P>
+              Für Workshops und Specials gilt: Bei Absage bis 5 Tage vor Beginn der Veranstaltung werden 50&nbsp;% des
+              Kaufpreises erstattet, bei einer Absage bis 3 Tage vor Beginn ist eine Rückerstattung ausgeschlossen.
+            </P>
           </Section>
 
-          <Section title="6. Haftungsausschluss">
-            <ul className="list-disc pl-6 space-y-1">
-              <li>Die Teilnahme an den Kursen erfolgt auf eigene Verantwortung.</li>
-              <li>Santosha Yoga by Tessa übernimmt keine Haftung für Verletzungen, Unfälle oder gesundheitliche Schäden, die während oder infolge der Teilnahme entstehen (unabhängig vom Trainer).</li>
-              <li>Es wird empfohlen, bei gesundheitlichen Einschränkungen vorher ärztlichen Rat einzuholen.</li>
-            </ul>
+          <Section title="6. Verspätete Teilnahme">
+            <P>
+              Bei verspätetem Erscheinen besteht kein Anspruch auf Teilnahme, sofern dadurch der Ablauf des Kurses
+              gestört wird. Eine Rückerstattung erfolgt in diesem Fall nicht.
+            </P>
           </Section>
 
-          <Section title="7. Hausordnung und Verhaltensregeln">
-            <ul className="list-disc pl-6 space-y-1">
-              <li>Handys sind im Kursraum nicht gestattet und sollen draußen gelassen werden.</li>
-              <li>Getränke dürfen mitgebracht werden.</li>
-              <li>Teilnehmende werden gebeten, pünktlich zu erscheinen, da ein späterer Einstieg nicht mehr möglich ist.</li>
-            </ul>
+          <Section title="7. Haftungsausschluss">
+            <P>
+              Die Teilnahme an allen Angeboten erfolgt auf eigene Verantwortung. Santosha Yoga by Tessa übernimmt keine
+              Haftung für Verletzungen, Unfälle oder gesundheitliche Schäden, die während oder infolge der Teilnahme
+              entstehen. Es wird empfohlen, bei gesundheitlichen Einschränkungen vorab ärztlichen Rat einzuholen.
+            </P>
           </Section>
 
-          <Section title="8. Datenschutz">
-            <ul className="list-disc pl-6 space-y-1">
-              <li>Für die Anmeldung zu Kursen und die Abwicklung der Buchungen ist die Verarbeitung personenbezogener Daten (z. B. Name, E-Mail-Adresse, Zahlungsinformationen) erforderlich. Diese Daten werden ausschließlich für den Buchungsprozess und die Kursorganisation verwendet und nicht an Dritte weitergegeben.</li>
-              <li>
-                Weitere Informationen zur Verarbeitung personenbezogener Daten und zum Schutz dieser Daten finden sich in
-                der <a href="/datenschutz" className="text-[hsl(var(--primary))] hover:underline">Datenschutzerklärung</a> auf der Website.
-              </li>
-            </ul>
+          <Section title="8. Gesundheitliche Voraussetzungen">
+            <P>
+              Die Teilnehmenden sind verpflichtet, eigenverantwortlich zu prüfen, ob sie gesundheitlich in der Lage sind,
+              an den angebotenen Kursen teilzunehmen. Bestehende gesundheitliche Einschränkungen sind der Kursleitung vor
+              Beginn mitzuteilen.
+            </P>
           </Section>
 
-          <Section title="9. Änderungen und Absagen durch Santosha Yoga by Tessa">
-            <ul className="list-disc pl-6 space-y-1">
-              <li>Santosha Yoga by Tessa behält sich vor, Kurse bei Krankheit, unvorhergesehenen Ereignissen oder zu geringer Teilnehmerzahl abzusagen. In diesem Fall werden bereits gezahlte Gebühren erstattet oder auf Wunsch gutgeschrieben.</li>
-            </ul>
+          <Section title="9. Hausordnung und Verhaltensregeln">
+            <P>
+              Mobiltelefone sind im Kursraum nicht gestattet und vor Beginn des Kurses außerhalb aufzubewahren. Eigene
+              Getränke dürfen mitgebracht werden. Die Teilnehmenden werden gebeten, pünktlich zu erscheinen, da ein
+              verspäteter Einstieg den Kursablauf stören kann.
+            </P>
           </Section>
 
-          <Section title="10. Schlussbestimmungen">
-            <ul className="list-disc pl-6 space-y-1">
-              <li>Sollten einzelne Bestimmungen dieser AGB unwirksam sein, bleibt die Gültigkeit der übrigen Regelungen unberührt.</li>
-              <li>Es gilt deutsches Recht.</li>
-            </ul>
+          <Section title="10. Ausschluss von Teilnehmenden">
+            <P>
+              Santosha Yoga by Tessa behält sich vor, Teilnehmende bei unangemessenem Verhalten oder bei Verstößen gegen
+              die Hausordnung vom Kurs auszuschließen. Eine Rückerstattung erfolgt in diesem Fall nicht.
+            </P>
+          </Section>
+
+          <Section title="11. Datenschutz">
+            <P>
+              Zur Durchführung der Buchung und Organisation der Kurse ist die Verarbeitung personenbezogener Daten
+              (z.&nbsp;B. Name, E-Mail-Adresse, Zahlungsinformationen) erforderlich. Diese Daten werden ausschließlich
+              für interne Zwecke verwendet und nicht an Dritte weitergegeben. Weitere Informationen sind der{" "}
+              <a href="/datenschutz" className="text-[hsl(var(--primary))] hover:underline">Datenschutzerklärung</a>{" "}
+              auf der Website zu entnehmen.
+            </P>
+          </Section>
+
+          <Section title="12. Änderungen und Absagen durch den Anbieter">
+            <P>
+              Santosha Yoga by Tessa behält sich vor, Kurse bei Krankheit, unvorhergesehenen Ereignissen, zu geringer
+              Teilnehmerzahl oder anderen wichtigen Gründen abzusagen. In diesem Fall werden bereits gezahlte Gebühren
+              vollständig erstattet oder auf Wunsch gutgeschrieben.
+            </P>
+          </Section>
+
+          <Section title="13. Mindestteilnehmerzahl">
+            <P>
+              Santosha Yoga by Tessa behält sich vor, Kurse nur bei Erreichen einer Mindestteilnehmerzahl durchzuführen.
+            </P>
+          </Section>
+
+          <Section title="14. Widerrufsrecht">
+            <P>
+              Verbraucherinnen und Verbraucher haben grundsätzlich ein gesetzliches Widerrufsrecht bei
+              Fernabsatzverträgen. Für Dienstleistungen im Bereich Freizeitbetätigung (z.&nbsp;B. Yogakurse, Workshops
+              oder Specials), die zu einem bestimmten Termin oder Zeitraum stattfinden, besteht gemäß §&nbsp;312g
+              Abs.&nbsp;2 Nr.&nbsp;9 BGB kein Widerrufsrecht.
+            </P>
+          </Section>
+
+          <Section title="15. Schlussbestimmungen">
+            <P>
+              Sollten einzelne Bestimmungen dieser AGB ganz oder teilweise unwirksam sein, bleibt die Wirksamkeit der
+              übrigen Bestimmungen unberührt. Es gilt das Recht der Bundesrepublik Deutschland. Sofern gesetzlich
+              zulässig, ist der Gerichtsstand der Sitz von Santosha Yoga by Tessa.
+            </P>
           </Section>
         </div>
       </div>

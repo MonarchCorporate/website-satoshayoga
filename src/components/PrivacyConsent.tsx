@@ -5,9 +5,13 @@ interface PrivacyConsentProps {
   onChange: (checked: boolean) => void;
   id?: string;
   className?: string;
+  /** Also require acceptance of the AGB (for bookings and purchases). */
+  withTerms?: boolean;
 }
 
-export function PrivacyConsent({ checked, onChange, id = "privacy-consent", className = "" }: PrivacyConsentProps) {
+const linkCls = "text-[hsl(var(--primary))] hover:underline";
+
+export function PrivacyConsent({ checked, onChange, id = "privacy-consent", className = "", withTerms = false }: PrivacyConsentProps) {
   return (
     <label
       htmlFor={id}
@@ -23,15 +27,23 @@ export function PrivacyConsent({ checked, onChange, id = "privacy-consent", clas
       />
       <span>
         Ich habe die{" "}
+        {withTerms && (
+          <>
+            <Link to="/agb" target="_blank" rel="noopener noreferrer" className={linkCls}>
+              AGB
+            </Link>{" "}
+            und die{" "}
+          </>
+        )}
         <Link
           to="/datenschutz"
           target="_blank"
           rel="noopener noreferrer"
-          className="text-[hsl(var(--primary))] hover:underline"
+          className={linkCls}
         >
           Datenschutzerklärung
         </Link>{" "}
-        gelesen und stimme ihr zu.
+        gelesen und stimme {withTerms ? "ihnen" : "ihr"} zu.
       </span>
     </label>
   );

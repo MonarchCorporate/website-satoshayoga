@@ -333,7 +333,7 @@ export default function BookingWizard({ course, open, onOpenChange, freeSeats }:
     const effectiveUserId = user?.id ?? guestUserId;
     if (!effectiveUserId) return;
     if (!privacyAccepted) {
-      toast.error("Bitte stimme der Datenschutzerklärung zu.");
+      toast.error("Bitte stimme den AGB und der Datenschutzerklärung zu.");
       return;
     }
     const isGuest = !user && !!guestToken;
@@ -930,7 +930,7 @@ export default function BookingWizard({ course, open, onOpenChange, freeSeats }:
 
 
             <div className="px-1 pt-2">
-              <PrivacyConsent checked={privacyAccepted} onChange={setPrivacyAccepted} id="booking-privacy" />
+              <PrivacyConsent checked={privacyAccepted} onChange={setPrivacyAccepted} id="booking-privacy" withTerms />
             </div>
 
             <DialogFooter>

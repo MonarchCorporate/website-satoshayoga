@@ -9,6 +9,15 @@ import { Input } from "@/components/ui/input";
 import { Video, PlayCircle, Lock, Ticket } from "lucide-react";
 import { toast } from "sonner";
 
+const LegalNote = () => (
+  <p className="text-xs text-muted-foreground">
+    Mit dem Kauf akzeptierst du unsere{" "}
+    <Link to="/agb" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">AGB</Link>{" "}
+    und die{" "}
+    <Link to="/datenschutz" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">Datenschutzerklärung</Link>.
+  </p>
+);
+
 
 type Course = {
   id: string; title: string; slug: string; description: string | null;
@@ -206,6 +215,7 @@ export default function VideoCourseDetail() {
                 <Button className="w-full" onClick={() => buy("one_time")} disabled={!!buying}>
                   {buying ? "Lade PayPal…" : "Jetzt kaufen"}
                 </Button>
+                <LegalNote />
               </>
             ) : (
               <>
@@ -248,6 +258,7 @@ export default function VideoCourseDetail() {
                 ) : (
                   <p className="text-xs text-muted-foreground">Jederzeit im Mein-Bereich kündbar.</p>
                 )}
+                <LegalNote />
               </>
             )}
 

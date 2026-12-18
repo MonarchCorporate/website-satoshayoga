@@ -324,7 +324,7 @@ export default function Checkout() {
       return;
     }
     if (!privacyAccepted) {
-      toast.error("Bitte stimme der Datenschutzerklärung zu.");
+      toast.error("Bitte stimme den AGB und der Datenschutzerklärung zu.");
       return;
     }
     setSubmitting(true);
@@ -828,7 +828,7 @@ export default function Checkout() {
 
 
             <div className="pt-2">
-              <PrivacyConsent checked={privacyAccepted} onChange={setPrivacyAccepted} id="checkout-privacy" />
+              <PrivacyConsent checked={privacyAccepted} onChange={setPrivacyAccepted} id="checkout-privacy" withTerms />
             </div>
 
             <div className="flex justify-between pt-2">
