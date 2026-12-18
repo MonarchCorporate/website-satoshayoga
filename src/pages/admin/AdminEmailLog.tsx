@@ -328,9 +328,12 @@ export default function AdminEmailLog() {
                     <div className="text-xs font-medium text-muted-foreground mb-1">
                       E-Mail-Inhalt
                     </div>
-                    <div
-                      className="border rounded p-3 bg-white text-black text-sm overflow-x-auto"
-                      dangerouslySetInnerHTML={{ __html: selected.body_html }}
+                    {/* Sandboxed: e-mail HTML can contain customer input, scripts must never run here. */}
+                    <iframe
+                      title="E-Mail-Inhalt"
+                      sandbox=""
+                      srcDoc={selected.body_html}
+                      className="w-full h-[60vh] border rounded bg-white"
                     />
                   </div>
                 )}

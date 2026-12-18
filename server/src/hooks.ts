@@ -75,6 +75,20 @@ on("bookings", "beforeUpdate", (ctx, row, old) => {
   }
 });
 
+// Trainers may edit their own profile data, but not reactivate themselves or change the
+// account they are linked to.
+on("trainers", "beforeUpdate", (ctx, row, old) => {
+  if (ctx.service || !ctx.uid) return;
+  if (ctx.roles?.has("admin")) return;
+  const norm = (v: unknown) => (v === true ? "1" : v === false ? "0" : v instanceof Date ? v.toISOString() : String(v ?? ""));
+  for (const k of ["user_id", "is_active"]) {
+    if (!(k in row)) continue;
+    if (norm(row[k]) !== norm(old?.[k])) {
+      throw new DbError("Not allowed to modify protected trainer fields", "P0001");
+    }
+  }
+});
+
 // prevent_direct_trainer_booking()
 async function preventDirectTrainerBooking(ctx: Ctx, row: Row) {
   if (!row.course_id) return;

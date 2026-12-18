@@ -114,22 +114,7 @@ export default function Auth() {
       return;
     }
 
-    if (!(data as any)?.resent) {
-      supabase.functions
-        .invoke("send-customer-email", {
-          body: {
-            trigger_key: "welcome",
-            recipient_email: signupEmail,
-            data: {
-              customer_first_name: firstName,
-              customer_last_name: lastName,
-              dashboard_url: `${window.location.origin}/dashboard`,
-            },
-            idempotency_key: `welcome-${signupEmail}`,
-          },
-        })
-        .catch(() => {});
-    }
+    // The welcome e-mail is sent by the server (account-confirmation).
     setPendingConfirmEmail(signupEmail);
     toast.success("Fast geschafft! Bitte klicke auf den Bestätigungs-Link in deiner E-Mail.");
   };

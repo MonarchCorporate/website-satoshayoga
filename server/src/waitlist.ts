@@ -172,6 +172,19 @@ export async function ensureNewTemplates() {
     const { data } = await db.from("email_templates").select("id").eq("trigger_key", key).maybeSingle();
     if (!data) await insertTemplate(db, def);
   }
+  await removeLoginCodeLine(db);
+}
+
+/** The auth e-mails no longer carry a numeric login code: drop the "Oder gib diesen Code ein" line. */
+async function removeLoginCodeLine(db: any) {
+  const { data } = await db.from("email_templates").select("id, body_html").like("body_html", "%{{token}}%");
+  for (const t of data ?? []) {
+    const html = String(t.body_html).replace(/\s*<p[^>]*>\s*Oder gib diesen Code ein:[\s\S]*?<\/p>/g, "");
+    if (html !== t.body_html) {
+      await db.from("email_templates").update({ body_html: html }).eq("id", t.id);
+      console.log(`[templates] login code line removed from template ${t.id}`);
+    }
+  }
 }
 
 async function insertTemplate(db: any, def: (typeof EMAIL_TRIGGERS)[number]) {

@@ -49,7 +49,7 @@ export default (async (req) => {
 
     const { data: booking, error: be } = await admin
       .from("bookings")
-      .select("id, user_id, course_id, status, amount_paid, paid_with_card, card_id, payment_method, payment_id, voucher_id, voucher_code, courses(title, start_time, end_time, location)")
+      .select("id, user_id, course_id, status, amount_paid, paid_with_card, card_id, payment_method, payment_id, voucher_id, voucher_code, courses(title, start_time, end_time, location, price)")
       .eq("id", booking_id)
       .maybeSingle();
     if (be || !booking) return json({ error: "Buchung nicht gefunden" }, 404);
@@ -58,6 +58,12 @@ export default (async (req) => {
     }
     if (booking.status === "cancelled") {
       return json({ error: "Buchung ist bereits storniert" }, 400);
+    }
+
+    // Never refund more than the course costs when a customer cancels (defense in depth).
+    if (!isAdmin) {
+      const price = Number((booking as any).courses?.price ?? 0);
+      if (Number(booking.amount_paid) > price) (booking as any).amount_paid = price;
     }
 
     const start = new Date((booking as any).courses.start_time);

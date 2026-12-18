@@ -62,7 +62,6 @@ export const EMAIL_TRIGGERS: EmailTriggerDef[] = [
       <p>Willkommen bei <strong>{{site_name}}</strong>!</p>
       <p>Bitte bestätige deine E-Mail-Adresse, damit wir dein Konto aktivieren können:</p>
       ${button("E-Mail bestätigen", "confirmation_url")}
-      <p style="color:#666;font-size:13px;">Oder gib diesen Code ein: <strong style="font-family:monospace;letter-spacing:0.15em;">{{token}}</strong></p>
       <p style="color:#888;font-size:12px;">Falls du dich nicht registriert hast, kannst du diese E-Mail einfach ignorieren.</p>
     `),
   },
@@ -78,7 +77,6 @@ export const EMAIL_TRIGGERS: EmailTriggerDef[] = [
       ${heading("Passwort zurücksetzen")}
       <p>Wir haben eine Anfrage erhalten, das Passwort für <strong>{{email}}</strong> zurückzusetzen.</p>
       ${button("Neues Passwort festlegen", "confirmation_url")}
-      <p style="color:#666;font-size:13px;">Oder gib diesen Code ein: <strong style="font-family:monospace;letter-spacing:0.15em;">{{token}}</strong></p>
       <p style="color:#888;font-size:12px;">Falls du das nicht warst, ignoriere diese E-Mail einfach – dein Passwort bleibt unverändert.</p>
     `),
   },
@@ -94,7 +92,6 @@ export const EMAIL_TRIGGERS: EmailTriggerDef[] = [
       ${heading("Dein Login-Link")}
       <p>Klicke auf den Button, um dich sicher bei <strong>{{site_name}}</strong> anzumelden:</p>
       ${button("Jetzt einloggen", "confirmation_url")}
-      <p style="color:#666;font-size:13px;">Oder gib diesen Code ein: <strong style="font-family:monospace;letter-spacing:0.15em;">{{token}}</strong></p>
       <p style="color:#888;font-size:12px;">Der Link ist aus Sicherheitsgründen nur kurz gültig.</p>
     `),
   },

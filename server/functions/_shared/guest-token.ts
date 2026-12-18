@@ -33,8 +33,13 @@ async function getKey(): Promise<CryptoKey> {
   );
 }
 
-export async function signGuestToken(userId: string, ttlSeconds = 60 * 60): Promise<string> {
-  const payload = { sub: userId, exp: Math.floor(Date.now() / 1000) + ttlSeconds };
+/**
+ * `limited`: the token was issued for an already existing guest account without any proof
+ * of identity (only the e-mail address is known), so it may pay for new things but must
+ * not spend what is already on that account (class cards).
+ */
+export async function signGuestToken(userId: string, ttlSeconds = 60 * 60, limited = false): Promise<string> {
+  const payload = { sub: userId, exp: Math.floor(Date.now() / 1000) + ttlSeconds, ...(limited ? { lim: 1 } : {}) };
   const body = b64url(enc.encode(JSON.stringify(payload)));
   const key = await getKey();
   const sig = await crypto.subtle.sign("HMAC", key, enc.encode(body));
@@ -42,6 +47,10 @@ export async function signGuestToken(userId: string, ttlSeconds = 60 * 60): Prom
 }
 
 export async function verifyGuestToken(token: string | null | undefined): Promise<string | null> {
+  return (await verifyGuestTokenFull(token))?.sub ?? null;
+}
+
+export async function verifyGuestTokenFull(token: string | null | undefined): Promise<{ sub: string; limited: boolean } | null> {
   if (!token) return null;
   const [body, sig] = token.split(".");
   if (!body || !sig) return null;
@@ -57,7 +66,7 @@ export async function verifyGuestToken(token: string | null | undefined): Promis
     const payload = JSON.parse(new TextDecoder().decode(b64urlDecode(body)));
     if (typeof payload.exp !== "number" || payload.exp < Math.floor(Date.now() / 1000)) return null;
     if (typeof payload.sub !== "string") return null;
-    return payload.sub;
+    return { sub: payload.sub, limited: payload.lim === 1 };
   } catch {
     return null;
   }
@@ -71,14 +80,14 @@ export async function verifyGuestToken(token: string | null | undefined): Promis
 export async function resolveRequestUser(
   req: Request,
   userClient: { auth: { getUser: () => Promise<{ data: { user: { id: string; email?: string | null } | null } }> } },
-): Promise<{ userId: string; email: string | null; isGuest: boolean } | null> {
+): Promise<{ userId: string; email: string | null; isGuest: boolean; limited?: boolean } | null> {
   const authHeader = req.headers.get("Authorization");
   if (authHeader && authHeader !== "Bearer " && !authHeader.endsWith(" null")) {
     const { data } = await userClient.auth.getUser();
     if (data.user) return { userId: data.user.id, email: data.user.email ?? null, isGuest: false };
   }
   const guest = req.headers.get("x-guest-token");
-  const uid = await verifyGuestToken(guest);
-  if (uid) return { userId: uid, email: null, isGuest: true };
+  const g = await verifyGuestTokenFull(guest);
+  if (g) return { userId: g.sub, email: null, isGuest: true, limited: g.limited };
   return null;
 }

@@ -15,6 +15,15 @@ export async function ensureSchema() {
   }
   console.log(`[migrate] schema ensured (${statements.length} statements)`);
   await linkAdminVoucherRedemptions();
+  await clearGuestFlagOfPasswordAccounts();
+}
+
+/** Accounts that have a password are not guest accounts (guest checkout must not reuse them). Idempotent. */
+async function clearGuestFlagOfPasswordAccounts() {
+  const [r] = (await pool.query(
+    "UPDATE profiles p JOIN auth_users u ON u.id = p.user_id SET p.is_guest = 0 WHERE p.is_guest = 1 AND u.encrypted_password IS NOT NULL",
+  )) as any;
+  if (r?.affectedRows) console.log(`[migrate] ${r.affectedRows} guest profile(s) with password marked as regular accounts`);
 }
 
 /**

@@ -174,6 +174,18 @@ def translate(expr):
     return re.sub(r"\s+", " ", e).strip()
 
 
+# Policies of the Supabase export that let customers or trainers write money-relevant
+# rows directly (bookings, class cards, orders, payouts). The server functions create
+# these rows with the service role, the browser only writes them from admin pages.
+REMOVED_POLICIES = {
+    ("bookings", "Users can create own bookings"),
+    ("bookings", "Users can update own bookings"),
+    ("class_cards", "Users can create own cards"),
+    ("orders", "Users can create own orders"),
+    ("order_items", "Users can insert items into own orders"),
+    ("trainer_payouts", "Trainers create own payouts"),
+}
+
 storage_policies = []
 for p in s["policies"]:
     roles = p["roles"]
@@ -189,6 +201,8 @@ for p in s["policies"]:
     if p["schemaname"] == "storage":
         storage_policies.append(pol)
     elif p["tablename"] in tables:
+        if (p["tablename"], p["policyname"]) in REMOVED_POLICIES:
+            continue
         tables[p["tablename"]]["policies"].append(pol)
 
 # --------------------------------------------------------------------------

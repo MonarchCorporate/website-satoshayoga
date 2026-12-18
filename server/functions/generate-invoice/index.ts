@@ -1,5 +1,6 @@
 // Ported from supabase/functions (Deno) by scripts/port_functions.py
 import { __env } from "../../src/fn-env";
+import { getCaller, deny } from "../_shared/guard.ts";
 import { createClient } from "../../src/supabase-server";
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 
@@ -8,6 +9,9 @@ const corsHeaders = {
   "Access-Control-Allow-Headers":
     "authorization, x-client-info, apikey, content-type",
 };
+
+const esc = (v: unknown) =>
+  String(v ?? "").replace(/[&<>"']/g, (ch) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[ch]!);
 
 export default (async (req) => {
   if (req.method === "OPTIONS") {
@@ -19,6 +23,9 @@ export default (async (req) => {
     const serviceKey = __env("SUPABASE_SERVICE_ROLE_KEY")!;
     const admin = createClient(supabaseUrl, serviceKey);
 
+    const caller = await getCaller(req);
+    if (!caller) return deny(401, "Unauthorized");
+
     const { order_id } = await req.json();
     if (!order_id) return json({ error: "order_id required" }, 400);
 
@@ -28,6 +35,10 @@ export default (async (req) => {
       .eq("id", order_id)
       .single();
     if (oErr || !order) return json({ error: "Order not found" }, 404);
+    // Customers may only create the invoice of their own paid order.
+    if (!caller.isAdmin && (order.user_id !== caller.userId || order.status !== "paid")) {
+      return json({ error: "Order not found" }, 404);
+    }
 
     const { data: items } = await admin
       .from("order_items")
@@ -263,16 +274,16 @@ export default (async (req) => {
         due.setDate(due.getDate() + dueDays);
         const dueStr = due.toLocaleDateString("de-DE");
         const bankHtml = (c.iban)
-          ? `<p><strong>Bankverbindung:</strong><br>${c.bank_name ?? ""}<br>IBAN: ${c.iban}${c.bic ? "<br>BIC: " + c.bic : ""}<br>Verwendungszweck: ${order.order_number}</p>`
+          ? `<p><strong>Bankverbindung:</strong><br>${c.bank_name ?? ""}<br>IBAN: ${c.iban}${c.bic ? "<br>BIC: " + c.bic : ""}<br>Verwendungszweck: ${esc(order.order_number)}</p>`
           : "";
         const introHtml = isInvoicePayment
           ? `<p>Vielen Dank für deine Bestellung!</p>
-             <p>Anbei findest du deine Rechnung <strong>${invoiceNumber}</strong> zur Bestellung <strong>${order.order_number}</strong>.</p>
+             <p>Anbei findest du deine Rechnung <strong>${esc(invoiceNumber)}</strong> zur Bestellung <strong>${esc(order.order_number)}</strong>.</p>
              <p>Bitte überweise den Betrag von <strong>${Number(order.total).toFixed(2)} €</strong> bis zum <strong>${dueStr}</strong> auf das unten angegebene Konto.</p>
              ${bankHtml}
              <p><em>Bei Kauf einer Karte oder Kursbuchung: Deine Karte bzw. Buchung wird nach Zahlungseingang automatisch freigeschaltet.</em></p>`
           : `<p>Vielen Dank für deine Bestellung!</p>
-             <p>Anbei findest du deine Rechnung <strong>${invoiceNumber}</strong> zur Bestellung <strong>${order.order_number}</strong>.</p>`;
+             <p>Anbei findest du deine Rechnung <strong>${esc(invoiceNumber)}</strong> zur Bestellung <strong>${esc(order.order_number)}</strong>.</p>`;
         const html = `<!doctype html><html><body style="font-family:Arial,sans-serif;color:#222;max-width:600px;margin:0 auto;padding:16px">
           <h2 style="color:#c7a97c">Deine Rechnung</h2>
           ${introHtml}

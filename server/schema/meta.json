@@ -185,15 +185,6 @@
      "check": null
     },
     {
-     "name": "Users can create own bookings",
-     "cmd": "INSERT",
-     "roles": [
-      "public"
-     ],
-     "using": null,
-     "check": "(@uid = user_id)"
-    },
-    {
      "name": "Admins can manage all bookings",
      "cmd": "ALL",
      "roles": [
@@ -219,15 +210,6 @@
      ],
      "using": "(EXISTS ( SELECT 1 FROM courses c WHERE ((c.id = bookings.course_id) AND (c.instructor_id = @trainer_id))))",
      "check": null
-    },
-    {
-     "name": "Users can update own bookings",
-     "cmd": "UPDATE",
-     "roles": [
-      "public"
-     ],
-     "using": "(@uid = user_id)",
-     "check": "(@uid = user_id)"
     }
    ]
   },
@@ -490,15 +472,6 @@
      ],
      "using": "(@uid = user_id)",
      "check": null
-    },
-    {
-     "name": "Users can create own cards",
-     "cmd": "INSERT",
-     "roles": [
-      "public"
-     ],
-     "using": null,
-     "check": "(@uid = user_id)"
     },
     {
      "name": "Admins can manage all cards",
@@ -2331,15 +2304,6 @@
      "check": null
     },
     {
-     "name": "Users can insert items into own orders",
-     "cmd": "INSERT",
-     "roles": [
-      "authenticated"
-     ],
-     "using": null,
-     "check": "(EXISTS ( SELECT 1 FROM orders o WHERE ((o.id = order_items.order_id) AND (o.user_id = @uid))))"
-    },
-    {
      "name": "Admins manage all order items",
      "cmd": "ALL",
      "roles": [
@@ -2557,15 +2521,6 @@
      ],
      "using": "(@uid = user_id)",
      "check": null
-    },
-    {
-     "name": "Users can create own orders",
-     "cmd": "INSERT",
-     "roles": [
-      "authenticated"
-     ],
-     "using": null,
-     "check": "(@uid = user_id)"
     },
     {
      "name": "Admins manage all orders",
@@ -3443,15 +3398,6 @@
      ],
      "using": "(trainer_id = @trainer_id)",
      "check": null
-    },
-    {
-     "name": "Trainers create own payouts",
-     "cmd": "INSERT",
-     "roles": [
-      "authenticated"
-     ],
-     "using": null,
-     "check": "(trainer_id = @trainer_id)"
     }
    ]
   },

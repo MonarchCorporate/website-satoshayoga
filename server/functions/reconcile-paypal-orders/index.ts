@@ -5,6 +5,7 @@ import { __env } from "../../src/fn-env";
 // - status=cancelled, wenn PayPal-Order VOIDED/expired oder älter als CANCEL_AFTER_HOURS Stunden
 // Wird über pg_cron alle 10 Minuten aufgerufen.
 
+import { requireServiceOrAdmin } from "../_shared/guard.ts";
 import { createClient } from "../../src/supabase-server";
 import { getPaypalAccessToken, loadPaypalConfig, paypalBaseUrl } from "../_shared/paypal.ts";
 import { fulfillPaypalOrder } from "../_shared/paypal-fulfill.ts";
@@ -19,6 +20,8 @@ const CANCEL_AFTER_HOURS = 24;   // nach 24h ohne Erfolg → stornieren
 
 export default (async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { headers: corsHeaders });
+  const denied = await requireServiceOrAdmin(req);
+  if (denied) return denied;
 
   const supabaseUrl = __env("SUPABASE_URL")!;
   const serviceKey = __env("SUPABASE_SERVICE_ROLE_KEY")!;

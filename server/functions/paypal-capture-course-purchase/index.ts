@@ -38,8 +38,31 @@ export default (async (req) => {
     const cfg = await loadPaypalConfig(admin);
     const token = await getPaypalAccessToken(cfg);
 
+    // The PayPal order/subscription must have been created by paypal-create-course-purchase
+    // for exactly this course and this user (custom_id is set server-side).
+    const expectedPrefix = `videocourse:${course.id}:${user.id}`;
+    const boundToThis = (cid: unknown) => {
+      const s = String(cid ?? "");
+      return s === expectedPrefix || s.startsWith(expectedPrefix + ":");
+    };
+
     if (kind === "order") {
-      const r = await fetch(`${paypalBaseUrl(cfg.mode)}/v2/checkout/orders/${paypal_id}/capture`, {
+      const pre = await fetch(`${paypalBaseUrl(cfg.mode)}/v2/checkout/orders/${encodeURIComponent(paypal_id)}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const po = await pre.json().catch(() => null);
+      const pu = po?.purchase_units?.[0];
+      if (!pre.ok || !pu || !boundToThis(pu.custom_id)) {
+        return json({ error: "Zahlung gehört nicht zu diesem Kurs" }, 400);
+      }
+      const ordered = Number(pu.amount?.value ?? NaN);
+      const hasVoucher = /:v=[0-9a-f-]{36}/i.test(String(pu.custom_id));
+      const priceOnce = Number(course.price_once ?? 0);
+      if (pu.amount?.currency_code !== "EUR" || !(ordered > 0) ||
+          (hasVoucher ? ordered > priceOnce + 0.001 : Math.abs(ordered - priceOnce) > 0.001)) {
+        return json({ error: "Betrag stimmt nicht mit dem Kurspreis überein" }, 400);
+      }
+      const r = await fetch(`${paypalBaseUrl(cfg.mode)}/v2/checkout/orders/${encodeURIComponent(paypal_id)}/capture`, {
         method: "POST",
         headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
       });
@@ -89,12 +112,16 @@ export default (async (req) => {
 
 
     // Subscription
-    const r = await fetch(`${paypalBaseUrl(cfg.mode)}/v1/billing/subscriptions/${paypal_id}`, {
+    const r = await fetch(`${paypalBaseUrl(cfg.mode)}/v1/billing/subscriptions/${encodeURIComponent(paypal_id)}`, {
       headers: { Authorization: `Bearer ${token}` },
     });
     const d = await r.json();
     if (!r.ok) return json({ error: "Subscription Lookup fehlgeschlagen", details: d }, 500);
-    if (d.status !== "ACTIVE" && d.status !== "APPROVAL_PENDING" && d.status !== "APPROVED") {
+    if (!boundToThis(d?.custom_id)) {
+      return json({ error: "Abo gehört nicht zu diesem Kurs" }, 400);
+    }
+    // APPROVAL_PENDING means the buyer has not approved (and paid) yet.
+    if (d.status !== "ACTIVE" && d.status !== "APPROVED") {
       return json({ error: `Status ${d.status}` }, 400);
     }
     const nextBilling = d?.billing_info?.next_billing_time ?? null;

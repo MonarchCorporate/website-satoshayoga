@@ -3,6 +3,7 @@ import { __env } from "../../src/fn-env";
 // Sendet Kunden-E-Mails basierend auf den HTML-Templates aus der DB.
 // Lädt Template per trigger_key, ersetzt {{platzhalter}}, übergibt an
 // die generische send-transactional-email Function (Lovable Queue).
+import { requireServiceOrAdmin } from "../_shared/guard.ts";
 import { createClient } from "../../src/supabase-server";
 
 const corsHeaders = {
@@ -47,6 +48,10 @@ export default (async (req) => {
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
   }
+
+  // Only the server itself and admins (test e-mails) may send customer e-mails.
+  const denied = await requireServiceOrAdmin(req);
+  if (denied) return denied;
 
   try {
     const body = await req.json();

@@ -51,6 +51,19 @@ export async function fulfillPaypalOrder(
     return { ok: true, order_id: order.id, order_number: order.order_number };
   }
 
+  // One PayPal payment can only ever pay one order.
+  const { data: others } = await admin
+    .from("orders")
+    .select("id")
+    .eq("payment_id", paypalOrderId)
+    .neq("id", order.id)
+    .in("status", ["paid", "refunded", "partially_refunded"]);
+  if ((others ?? []).length > 0) {
+    await admin.from("orders").update({ status: "payment_mismatch" }).eq("id", order.id);
+    console.error("[fulfillPaypalOrder] PayPal order already used by another order", { order_id: order.id, paypalOrderId });
+    return { ok: false, reason: "amount_mismatch" };
+  }
+
   const userId = order.user_id;
 
   // Load items
@@ -58,6 +71,16 @@ export async function fulfillPaypalOrder(
     .from("order_items")
     .select("*")
     .eq("order_id", order.id);
+
+  // The items must not be worth more than what was paid (before any voucher discount
+  // the item total can only be higher than order.total, never the payment lower).
+  const itemsTotal = (items ?? []).reduce((s: number, it: any) => s + Number(it.line_total ?? 0), 0);
+  const discount = Number(order.discount_amount ?? 0);
+  if (itemsTotal - discount > expectedTotal + 0.01) {
+    await admin.from("orders").update({ status: "payment_mismatch" }).eq("id", order.id);
+    console.error("[fulfillPaypalOrder] items worth more than paid", { order_id: order.id, itemsTotal, discount, expectedTotal });
+    return { ok: false, reason: "amount_mismatch" };
+  }
 
   let also_book_course_id: string | null = null;
   let also_book_seats = 1;

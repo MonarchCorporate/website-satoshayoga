@@ -88,7 +88,8 @@ const fns: Record<string, Fn> = {
     return r.length > 0;
   },
   async consume_class_card_credit(ctx, a) {
-    if (!(isStaffish(ctx) || ctx.trainerId)) throw new DbError("Nicht berechtigt", "42501", 403);
+    // Only staff/admin (and the server): trainers could otherwise change any customer's card.
+    if (!isStaffish(ctx)) throw new DbError("Nicht berechtigt", "42501", 403);
     return tx(async (c) => {
       await q(
         c,
@@ -102,7 +103,8 @@ const fns: Record<string, Fn> = {
     }, ctx.conn ?? null);
   },
   async refund_class_card_credit(ctx, a) {
-    if (!(isStaffish(ctx) || ctx.trainerId)) throw new DbError("Nicht berechtigt", "42501", 403);
+    // Only staff/admin (and the server): trainers could otherwise change any customer's card.
+    if (!isStaffish(ctx)) throw new DbError("Nicht berechtigt", "42501", 403);
     await q(ctx.conn ?? pool, "UPDATE class_cards SET remaining_credits = LEAST(total_credits, remaining_credits + 1) WHERE id = ?", [a._card_id]);
     const r = await q<{ v: number }>(ctx.conn ?? pool, "SELECT remaining_credits AS v FROM class_cards WHERE id = ?", [a._card_id]);
     return r[0] ? Number(r[0].v) : null;

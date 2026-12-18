@@ -111,6 +111,15 @@ export default (async (req) => {
         console.error("signup confirmation failed", r.error);
         return json(500, { error: "send_failed" });
       }
+      // Welcome e-mail (was sent from the browser before; send-customer-email is internal now)
+      await admin.functions.invoke("send-customer-email", {
+        body: {
+          trigger_key: "welcome",
+          recipient_email: email,
+          data: { customer_first_name: first_name, customer_last_name: last_name, dashboard_url: `${SITE}/dashboard` },
+          idempotency_key: `welcome-${email}`,
+        },
+      }).catch((e: unknown) => console.error("welcome mail failed", e));
       return json(200, { ok: true });
     }
 

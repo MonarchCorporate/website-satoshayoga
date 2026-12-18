@@ -11,6 +11,8 @@ import * as auth from "./auth";
 import * as storage from "./storage";
 import { invokeFunction, installFetchInterceptor } from "./functions-registry";
 import { ensureSchema } from "./migrate";
+import * as rl from "./ratelimit";
+import { securityAudit } from "./audit";
 import { importRouter, importFromFileIfPresent } from "./importer";
 import { startCron, runJob } from "./cron";
 import { ensureNewTemplates } from "./waitlist";
@@ -24,6 +26,15 @@ installFetchInterceptor();
 const app = express();
 app.disable("x-powered-by");
 app.set("trust proxy", true);
+
+// Basic security headers for every response.
+app.use((_req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("X-Frame-Options", "SAMEORIGIN");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  if (config.siteUrl.startsWith("https://")) res.setHeader("Strict-Transport-Security", "max-age=15552000");
+  next();
+});
 
 function bearer(req: ExReq) {
   const h = req.headers.authorization ?? "";
@@ -72,7 +83,21 @@ function authFail(res: ExRes, e: any) {
 app.post("/auth/v1/token", authJson, async (req, res) => {
   try {
     const grant = String(req.query.grant_type ?? req.body?.grant_type ?? "");
-    if (grant === "password") return res.json(await auth.passwordGrant(String(req.body?.email ?? ""), String(req.body?.password ?? "")));
+    if (grant === "password") {
+      // At most 10 failed logins per e-mail address within 15 minutes.
+      const email = String(req.body?.email ?? "").trim().toLowerCase();
+      const key = `login:${email}`;
+      const wait = rl.blocked(key, 10);
+      if (wait) throw new auth.AuthError(`Zu viele fehlgeschlagene Anmeldungen. Bitte versuche es in ${Math.ceil(wait / 60)} Minuten erneut.`, 429, "over_request_rate_limit");
+      try {
+        const out = await auth.passwordGrant(email, String(req.body?.password ?? ""));
+        rl.reset(key);
+        return res.json(out);
+      } catch (e) {
+        rl.hit(key, 10, 15 * 60_000);
+        throw e;
+      }
+    }
     if (grant === "refresh_token") return res.json(await auth.refreshGrant(String(req.body?.refresh_token ?? "")));
     throw new auth.AuthError("unsupported grant_type", 400, "validation_failed");
   } catch (e) {
@@ -85,6 +110,9 @@ app.post("/auth/v1/signup", authJson, async (req, res) => {
   // and send the confirmation email via the studio's own SMTP.
   try {
     const email = String(req.body?.email ?? "").trim().toLowerCase();
+    if (email && rl.hit(`fn:account-confirmation:${email}`, 5, 60 * 60_000)) {
+      throw new auth.AuthError("Zu viele Anfragen für diese E-Mail-Adresse. Bitte versuche es später erneut.", 429, "over_email_send_rate_limit");
+    }
     const data = req.body?.data ?? req.body?.options?.data ?? {};
     const r = await invokeFunction(
       "account-confirmation",
@@ -129,7 +157,9 @@ app.put("/auth/v1/user", authJson, async (req, res) => {
   try {
     const c = auth.verifyAccessToken(bearer(req));
     if (!c) throw new auth.AuthError("invalid JWT", 401, "bad_jwt");
-    res.json(await auth.updateUser(c.sub, req.body ?? {}));
+    const out = await auth.updateUser(c.sub, req.body ?? {});
+    if (req.body?.password && typeof (c as any).iat === "number") await auth.revokeOlderSessions(c.sub, (c as any).iat);
+    res.json(out);
   } catch (e) {
     authFail(res, e);
   }
@@ -157,6 +187,20 @@ app.get("/auth/v1/verify", async (req, res) => {
 function objectKey(req: ExReq) {
   return decodeURIComponent((req.params as any)[0] ?? "");
 }
+// Uploaded files are served from the site's own origin: only passive formats may be shown
+// inline, anything else (HTML, SVG, scripts, ...) is forced to download and sandboxed.
+const INLINE_TYPES = /^(image\/(png|jpe?g|gif|webp|avif|bmp|svg\+xml|x-icon|vnd\.microsoft\.icon)|application\/pdf|video\/(mp4|webm|ogg|quicktime)|audio\/[a-z0-9.+-]+)$/i;
+function setStorageHeaders(res: ExRes, mimetype: string) {
+  const mt = String(mimetype || "").split(";")[0].trim().toLowerCase();
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Content-Security-Policy", "default-src 'none'; img-src 'self' data:; media-src 'self'; style-src 'unsafe-inline'; sandbox");
+  if (INLINE_TYPES.test(mt)) {
+    res.setHeader("Content-Type", mt);
+  } else {
+    res.setHeader("Content-Type", "application/octet-stream");
+    res.setHeader("Content-Disposition", "attachment");
+  }
+}
 function storageFail(res: ExRes, e: any) {
   const code = e?.statusCode ?? 500;
   if (code === 500) console.error("[storage]", e);
@@ -167,7 +211,7 @@ app.get("/storage/v1/object/public/:bucket/*", async (req, res) => {
   try {
     if (!storage.buckets[req.params.bucket]?.public) throw new storage.StorageError("Bucket not found", 404);
     const { file, mimetype } = await storage.download({ uid: null, service: true }, req.params.bucket, objectKey(req));
-    res.setHeader("Content-Type", mimetype);
+    setStorageHeaders(res, mimetype);
     res.setHeader("Cache-Control", "public, max-age=3600");
     res.sendFile(file);
   } catch (e) {
@@ -180,7 +224,7 @@ app.get("/storage/v1/object/sign/:bucket/*", async (req, res) => {
     const key = objectKey(req);
     if (!storage.verifySigned(req.params.bucket, key, String(req.query.token ?? ""))) throw new storage.StorageError("Invalid signature", 400);
     const { file, mimetype } = await storage.download({ uid: null, service: true }, req.params.bucket, key);
-    res.setHeader("Content-Type", mimetype);
+    setStorageHeaders(res, mimetype);
     if (req.query.download !== undefined) res.setHeader("Content-Disposition", `attachment; filename="${path.basename(key)}"`);
     res.sendFile(file);
   } catch (e) {
@@ -208,7 +252,7 @@ app.post("/storage/v1/object/list/:bucket", authJson, async (req, res) => {
 app.get("/storage/v1/object/:bucket/*", async (req, res) => {
   try {
     const { file, mimetype } = await storage.download(ctxFromReq(req), req.params.bucket, objectKey(req));
-    res.setHeader("Content-Type", mimetype);
+    setStorageHeaders(res, mimetype);
     res.setHeader("Cache-Control", "private, no-store");
     res.sendFile(file);
   } catch (e) {
@@ -243,10 +287,19 @@ app.delete("/storage/v1/object/:bucket", authJson, async (req, res) => {
 // Functions that are only ever called server-side (with the internal service key).
 // send-email-smtp would otherwise be an open relay for the studio's mailbox.
 const INTERNAL_ONLY_FUNCTIONS = new Set(["send-email-smtp"]);
+const MAIL_LIMITED_FUNCTIONS = new Set(["request-password-reset", "account-confirmation", "guest-account"]);
 
 app.all("/functions/v1/:name", express.raw({ type: () => true, limit: "25mb" }), wrap(async (req, res) => {
   if (INTERNAL_ONLY_FUNCTIONS.has(req.params.name) && bearer(req) !== config.serviceKey) {
     return res.status(401).json({ error: "Unauthorized" });
+  }
+  // Functions that send e-mails or create accounts for an address: max. 5 per hour per address.
+  if (MAIL_LIMITED_FUNCTIONS.has(req.params.name) && Buffer.isBuffer(req.body) && req.body.length) {
+    let email = "";
+    try { email = String(JSON.parse(req.body.toString("utf8"))?.email ?? "").trim().toLowerCase(); } catch { /* not JSON */ }
+    if (email && rl.hit(`fn:${req.params.name}:${email}`, 5, 60 * 60_000)) {
+      return res.status(429).json({ error: "Zu viele Anfragen für diese E-Mail-Adresse. Bitte versuche es später erneut." });
+    }
   }
   const headers = new Headers();
   for (const [k, v] of Object.entries(req.headers)) {
@@ -304,6 +357,7 @@ async function main() {
   await ensureSchema();
   await importFromFileIfPresent().catch((e) => console.error("[import] startup import failed", e));
   await ensureNewTemplates().catch((e) => console.error("[templates] template check failed", e));
+  securityAudit().catch((e) => console.error("[audit] failed", e));
   app.listen(config.port, () => {
     console.log(`[server] Santosha Yoga listening on :${config.port} (site ${config.siteUrl})`);
   });

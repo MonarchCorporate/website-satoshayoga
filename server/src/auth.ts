@@ -2,7 +2,7 @@
 // existing bcrypt hashes, JWT access tokens, rotating refresh tokens, one-time
 // links (recovery / magic link / signup / invite) and the admin API used by the
 // server functions.
-import { createHash, randomBytes, randomUUID, randomInt } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import bcrypt from "bcryptjs";
 import jwt from "jsonwebtoken";
 import { config } from "./config";
@@ -165,6 +165,12 @@ export async function refreshGrant(refreshToken: string) {
   });
 }
 
+/** After a password change: end all sessions that were started before the current one. */
+export async function revokeOlderSessions(userId: string, issuedAtSec: number) {
+  const before = toMysqlDatetime(new Date((issuedAtSec - 5) * 1000).toISOString());
+  await q(pool, "UPDATE auth_refresh_tokens SET revoked = 1 WHERE user_id = ? AND created_at < ? AND revoked = 0", [userId, before]);
+}
+
 export async function logout(userId: string) {
   await q(pool, "UPDATE auth_refresh_tokens SET revoked = 1 WHERE user_id = ?", [userId]);
 }
@@ -275,6 +281,10 @@ export async function adminUpdateUser(
   sets.push("updated_at = ?");
   vals.push(nowMysql());
   await q(pool, `UPDATE auth_users SET ${sets.join(", ")} WHERE id = ?`, [...vals, id]);
+  // An account with a password is no longer a guest account (guest checkout must not reuse it).
+  if (attrs.password !== undefined && attrs.password !== null) {
+    await q(pool, "UPDATE profiles SET is_guest = 0 WHERE user_id = ? AND is_guest = 1", [id]);
+  }
   return userJson((await getUserRow(id))!);
 }
 
@@ -309,22 +319,25 @@ export async function adminGenerateLink(opts: {
     }
   }
   const token = randomBytes(24).toString("hex");
-  const otp = String(randomInt(0, 1000000)).padStart(6, "0");
   const redirectTo = opts.options?.redirectTo ?? opts.redirectTo ?? config.siteUrl;
-  const expires = new Date(Date.now() + 24 * 3600000).toISOString();
-  for (const t of [token, `${email}:${otp}`]) {
-    await q(
-      pool,
-      "INSERT INTO auth_one_time_tokens (token_hash, user_id, token_type, redirect_to, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)",
-      [sha256(t), u!.id, opts.type, redirectTo, nowMysql(), toMysqlDatetime(expires)],
-    );
-  }
+  // Login links (recovery, magic link) are valid for 2 hours, confirmation/invite links for 3 days.
+  const hours = opts.type === "recovery" || opts.type === "magiclink" ? 2 : 72;
+  const expires = new Date(Date.now() + hours * 3600000).toISOString();
+  // Only the newest link of a kind is valid; older unused ones are invalidated.
+  await q(pool, "UPDATE auth_one_time_tokens SET used_at = ? WHERE user_id = ? AND token_type = ? AND used_at IS NULL", [nowMysql(), u!.id, opts.type]);
+  // Only the long random token from the link is stored. (A short numeric code was stored
+  // here as well, which could be brute-forced; nothing in the app uses it.)
+  await q(
+    pool,
+    "INSERT INTO auth_one_time_tokens (token_hash, user_id, token_type, redirect_to, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?)",
+    [sha256(token), u!.id, opts.type, redirectTo, nowMysql(), toMysqlDatetime(expires)],
+  );
   const verifyType = opts.type === "magiclink" ? "magiclink" : opts.type;
   const actionLink = `${config.siteUrl}/auth/v1/verify?token=${token}&type=${verifyType}&redirect_to=${encodeURIComponent(redirectTo)}`;
   return {
     properties: {
       action_link: actionLink,
-      email_otp: otp,
+      email_otp: "",
       hashed_token: sha256(token),
       redirect_to: redirectTo,
       verification_type: verifyType,

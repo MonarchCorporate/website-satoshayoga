@@ -1,5 +1,6 @@
 // Ported from supabase/functions (Deno) by scripts/port_functions.py
 import { __env } from "../../src/fn-env";
+import { getCaller, deny } from "../_shared/guard.ts";
 import { createClient } from "../../src/supabase-server";
 
 const corsHeaders = {
@@ -14,8 +15,16 @@ export default (async (req) => {
     const svc = __env("SUPABASE_SERVICE_ROLE_KEY")!;
     const admin = createClient(url, svc);
 
+    const caller = await getCaller(req);
+    if (!caller) return deny(401, "Unauthorized");
     const body = await req.json().catch(() => ({}));
-    const trainerId: string | undefined = body.trainer_id;
+    let trainerId: string | undefined = body.trainer_id;
+    // Trainers may only recompute their own earnings.
+    if (!caller.isAdmin) {
+      const { data: own } = await admin.from("trainers").select("id").eq("user_id", caller.userId).maybeSingle();
+      if (!own) return deny(403, "Forbidden");
+      trainerId = own.id;
+    }
 
     // Find courses that ended in the past, are not cancelled, and have an instructor
     let q = admin

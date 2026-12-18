@@ -91,7 +91,14 @@ export default (async (req) => {
       await new Promise((r) => setTimeout(r, 400));
     }
 
-    // Upsert / update profile with full address + guest flag
+    // Existing guest account: nobody has proven to own this e-mail address, so the stored
+    // data is not overwritten and the token cannot spend class cards of that account.
+    if (existing?.user_id) {
+      const token = await signGuestToken(userId!, 60 * 60, true);
+      return json({ ok: true, user_id: userId, guest_token: token });
+    }
+
+    // New guest account: store full address + guest flag
     await admin.from("profiles").update({
       first_name,
       last_name,

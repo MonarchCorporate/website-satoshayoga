@@ -36,6 +36,9 @@ export default (async (req) => {
     const resolved = await resolveRequestUser(req, userClient);
     if (!resolved) return json({ error: "Unauthorized" }, 401);
     const user = { id: resolved.userId, email: resolved.email };
+    if (resolved.limited) {
+      return json({ error: "Bitte melde dich an, um deine Karte zu nutzen. Kein Passwort? Nutze „Passwort vergessen“." }, 403);
+    }
 
     const body = await req.json().catch(() => ({}));
     const course_id: string | undefined = body.course_id;
