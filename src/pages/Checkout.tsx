@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/radio-group";
 import { Separator } from "@/components/ui/separator";
 import { toast } from "sonner";
-import { CheckCircle2, Download, FlaskConical, Ticket, X } from "lucide-react";
+import { CheckCircle2, Download, FlaskConical, Ticket, Wallet, X } from "lucide-react";
 import { PrivacyConsent } from "@/components/PrivacyConsent";
 
 type CartItem = {
@@ -77,7 +77,7 @@ export default function Checkout() {
     country: "Deutschland",
   });
   const [payment, setPayment] = useState<
-    "paypal" | "invoice" | "simulated_paypal" | "simulated_card"
+    "paypal" | "invoice" | "wallet" | "simulated_paypal" | "simulated_card"
   >("paypal");
   const invoiceDays = 14;
 
@@ -89,6 +89,7 @@ export default function Checkout() {
   const [voucherCode, setVoucherCode] = useState("");
   const [voucherValidating, setVoucherValidating] = useState(false);
   const [privacyAccepted, setPrivacyAccepted] = useState(false);
+  const [walletBalance, setWalletBalance] = useState(0);
 
   useEffect(() => {
     try {
@@ -143,6 +144,12 @@ export default function Checkout() {
         }
         setItems(all.filter((i) => !i.courses?.direct_trainer_booking));
       }
+      const { data: w } = await supabase
+        .from("customer_wallets")
+        .select("balance")
+        .eq("user_id", user.id)
+        .maybeSingle();
+      setWalletBalance(Number(w?.balance ?? 0));
       const validCards = ((cardsRes.data as any[]) ?? []).filter(
         (c) => !c.expires_at || new Date(c.expires_at) > new Date(),
       );
@@ -225,6 +232,10 @@ export default function Checkout() {
   const grossTotal = items.reduce((s, i) => s + itemPrice(i), 0);
   const discount = voucher ? Math.min(voucher.discount_amount, grossTotal) : 0;
   const total = Math.max(0, grossTotal - discount);
+  // Guthaben reicht nach einer Änderung (Karte abgewählt, Gutschein entfernt) nicht mehr → PayPal
+  useEffect(() => {
+    if (payment === "wallet" && walletBalance + 0.001 < total) setPayment(paypalEnabled ? "paypal" : "invoice");
+  }, [payment, walletBalance, total, paypalEnabled]);
   const subtotal = items.reduce((s, i) => {
     const r = itemTax(i);
     return s + itemPrice(i) / (1 + r / 100);
@@ -383,9 +394,10 @@ export default function Checkout() {
     });
     setSubmitting(false);
     if (error || !data?.order_number) {
-      toast.error("Bestellung fehlgeschlagen: " + (error?.message ?? "Unbekannter Fehler"));
+      toast.error("Bestellung fehlgeschlagen: " + ((data as any)?.error ?? error?.message ?? "Unbekannter Fehler"));
       return;
     }
+    if (effectivePayment === "wallet") setWalletBalance((b) => Math.max(0, b - total));
     clearVoucher();
     setOrderResult({
       order_number: data.order_number,
@@ -684,6 +696,21 @@ export default function Checkout() {
                 </>
               ) : (
                 <>
+                  {total > 0 && walletBalance > 0 && (
+                    <div className={`flex items-start gap-3 p-4 border rounded-lg ${walletBalance + 0.001 >= total ? "" : "opacity-60"}`}>
+                      <RadioGroupItem value="wallet" id="wallet" disabled={walletBalance + 0.001 < total} />
+                      <div className="flex-1">
+                        <Label htmlFor="wallet" className="font-medium flex items-center gap-2">
+                          <Wallet className="h-4 w-4 text-primary" /> Mit Guthaben bezahlen
+                        </Label>
+                        <p className="text-sm text-muted-foreground">
+                          {walletBalance + 0.001 >= total
+                            ? `Verfügbar: ${walletBalance.toFixed(2).replace(".", ",")} € – danach bleiben ${(walletBalance - total).toFixed(2).replace(".", ",")} €.`
+                            : `Dein Guthaben (${walletBalance.toFixed(2).replace(".", ",")} €) reicht für diese Bestellung nicht aus. Du kannst es im Kundenbereich aufladen.`}
+                        </p>
+                      </div>
+                    </div>
+                  )}
                   {paypalEnabled && (
                     <div className="flex items-start gap-3 p-4 border rounded-lg">
                       <RadioGroupItem value="paypal" id="paypal" />

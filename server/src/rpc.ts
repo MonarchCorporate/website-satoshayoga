@@ -107,6 +107,44 @@ const fns: Record<string, Fn> = {
     const r = await q<{ v: number }>(ctx.conn ?? pool, "SELECT remaining_credits AS v FROM class_cards WHERE id = ?", [a._card_id]);
     return r[0] ? Number(r[0].v) : null;
   },
+  /**
+   * Customer balance ("Guthaben"): credit (amount > 0) or debit (amount < 0) atomically and
+   * write the history row. Debits never take the balance below zero. An idempotency key makes
+   * repeated calls (PayPal capture + reconcile, double clicks) a no-op.
+   * Server functions (service role) and admins only.
+   */
+  async wallet_apply(ctx, a) {
+    if (!isAdmin(ctx)) throw new DbError("Nicht berechtigt", "42501", 403);
+    const userId = String(a._user_id ?? "");
+    const amount = round2(Number(a._amount));
+    const kind = String(a._kind ?? "adjustment");
+    if (!userId) throw new DbError("_user_id fehlt", "22023", 400);
+    if (!Number.isFinite(amount) || amount === 0) throw new DbError("Ungültiger Betrag", "22023", 400);
+    if (!["topup", "payment", "refund", "adjustment"].includes(kind)) throw new DbError("Ungültige Art", "22023", 400);
+    const key = a._idempotency_key ? String(a._idempotency_key) : null;
+    return tx(async (c) => {
+      if (key) {
+        const ex = await q<any>(c, "SELECT id, balance_after FROM wallet_transactions WHERE idempotency_key = ?", [key]);
+        if (ex[0]) return { ok: true, duplicate: true, transaction_id: ex[0].id, balance: Number(ex[0].balance_after) };
+      }
+      await q(c, "INSERT IGNORE INTO customer_wallets (user_id, balance) VALUES (?, 0)", [userId]);
+      const w = await q<{ balance: string }>(c, "SELECT balance FROM customer_wallets WHERE user_id = ? FOR UPDATE", [userId]);
+      const before = round2(Number(w[0]?.balance ?? 0));
+      const after = round2(before + amount);
+      if (after < 0) {
+        throw new DbError(`Guthaben reicht nicht aus (verfügbar: ${before.toFixed(2).replace(".", ",")} €).`, "P0001", 400);
+      }
+      await q(c, "UPDATE customer_wallets SET balance = ?, updated_at = UTC_TIMESTAMP(6) WHERE user_id = ?", [after, userId]);
+      const id = crypto.randomUUID();
+      await q(
+        c,
+        `INSERT INTO wallet_transactions (id, user_id, amount, balance_after, kind, description, order_id, booking_id, created_by, idempotency_key, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, UTC_TIMESTAMP(6))`,
+        [id, userId, amount, after, kind, a._description ?? null, a._order_id ?? null, a._booking_id ?? null, ctx.uid ?? null, key],
+      );
+      return { ok: true, transaction_id: id, balance: after };
+    }, ctx.conn ?? null);
+  },
   async next_number(ctx, a) {
     if (!ctx.service) throw new DbError("Nicht berechtigt", "42501", 403);
     return tx((c) => nextNumber({ ...ctx, conn: c }, String(a._scope)), ctx.conn ?? null);

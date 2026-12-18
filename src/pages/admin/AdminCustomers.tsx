@@ -27,6 +27,7 @@ import { de } from "date-fns/locale";
 import { toast } from "sonner";
 import { ChevronDown, ChevronRight, Pencil, Search } from "lucide-react";
 import ImportCustomersDialog from "@/components/admin/ImportCustomersDialog";
+import CustomerWalletPanel from "@/components/admin/CustomerWalletPanel";
 import UnconfirmedUsersCard from "@/components/admin/UnconfirmedUsersCard";
 
 type Profile = {
@@ -477,6 +478,8 @@ export default function AdminCustomers() {
               Stammdaten bearbeiten
             </Button>
           </div>
+
+          {viewing && <CustomerWalletPanel userId={viewing.user_id} />}
 
           <div>
             <h3 className="font-display text-lg font-semibold mb-2">

@@ -224,6 +224,54 @@ tables["waitlist_entries"] = {
     ],
 }
 
+# Prepaid account balance ("Guthaben"). Written only by the server (wallet_apply RPC),
+# customers can read their own balance and history.
+tables["customer_wallets"] = {
+    "columns": {
+        "user_id": {"type": "uuid", "nullable": False, "default": None},
+        "balance": {"type": "numeric", "nullable": False, "default": {"kind": "literal", "value": 0}},
+        "created_at": {"type": "timestamptz", "nullable": False, "default": {"kind": "now"}},
+        "updated_at": {"type": "timestamptz", "nullable": False, "default": {"kind": "now"}},
+    },
+    "pk": ["user_id"],
+    "unique": [],
+    "fks": [
+        {"name": "customer_wallets_user_id_fkey", "columns": ["user_id"], "refTable": "auth_users", "refColumns": ["id"], "onDelete": "CASCADE"},
+    ],
+    "indexes": [],
+    "policies": [
+        {"name": "Admins view wallets", "cmd": "SELECT", "roles": ["authenticated"], "using": "(@role_admin = 1)", "check": None},
+        {"name": "Users view own wallet", "cmd": "SELECT", "roles": ["authenticated"], "using": "(@uid = user_id)", "check": None},
+    ],
+}
+tables["wallet_transactions"] = {
+    "columns": {
+        "id": {"type": "uuid", "nullable": False, "default": {"kind": "uuid"}},
+        "user_id": {"type": "uuid", "nullable": False, "default": None},
+        # positive = credit (top-up, refund), negative = payment
+        "amount": {"type": "numeric", "nullable": False, "default": None},
+        "balance_after": {"type": "numeric", "nullable": False, "default": None},
+        # topup | payment | refund | adjustment
+        "kind": {"type": "text", "nullable": False, "default": None},
+        "description": {"type": "text", "nullable": True, "default": None},
+        "order_id": {"type": "uuid", "nullable": True, "default": None},
+        "booking_id": {"type": "uuid", "nullable": True, "default": None},
+        "created_by": {"type": "uuid", "nullable": True, "default": None},
+        "idempotency_key": {"type": "text", "nullable": True, "default": None},
+        "created_at": {"type": "timestamptz", "nullable": False, "default": {"kind": "now"}},
+    },
+    "pk": ["id"],
+    "unique": [["idempotency_key"]],
+    "fks": [
+        {"name": "wallet_transactions_user_id_fkey", "columns": ["user_id"], "refTable": "auth_users", "refColumns": ["id"], "onDelete": "CASCADE"},
+    ],
+    "indexes": [{"name": "idx_wallet_tx_user_created", "columns": ["user_id", "created_at"]}],
+    "policies": [
+        {"name": "Admins view wallet transactions", "cmd": "SELECT", "roles": ["authenticated"], "using": "(@role_admin = 1)", "check": None},
+        {"name": "Users view own wallet transactions", "cmd": "SELECT", "roles": ["authenticated"], "using": "(@uid = user_id)", "check": None},
+    ],
+}
+
 # --------------------------------------------------------------------------
 # Views (exposed as derived tables, readable by everybody like in Supabase)
 # --------------------------------------------------------------------------

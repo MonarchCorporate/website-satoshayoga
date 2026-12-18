@@ -329,6 +329,15 @@ CREATE TABLE IF NOT EXISTS `course_templates` (
   CONSTRAINT `course_templates_instructor_id_fkey` FOREIGN KEY (`instructor_id`) REFERENCES `trainers` (`id`) ON DELETE SET NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
+CREATE TABLE IF NOT EXISTS `customer_wallets` (
+  `user_id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `balance` DECIMAL(14,4) NOT NULL DEFAULT 0,
+  `created_at` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  `updated_at` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  PRIMARY KEY (`user_id`),
+  CONSTRAINT `customer_wallets_user_id_fkey` FOREIGN KEY (`user_id`) REFERENCES `auth_users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
 CREATE TABLE IF NOT EXISTS `email_send_log` (
   `id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   `trigger_key` LONGTEXT NULL,
@@ -763,4 +772,22 @@ CREATE TABLE IF NOT EXISTS `waitlist_entries` (
   KEY `idx_waitlist_course_status` (`course_id`, `status`),
   CONSTRAINT `waitlist_entries_course_id_fkey` FOREIGN KEY (`course_id`) REFERENCES `courses` (`id`) ON DELETE CASCADE,
   CONSTRAINT `waitlist_entries_user_id_fkey` FOREIGN KEY (`user_id`) REFERENCES `auth_users` (`id`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE IF NOT EXISTS `wallet_transactions` (
+  `id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `user_id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  `amount` DECIMAL(14,4) NOT NULL,
+  `balance_after` DECIMAL(14,4) NOT NULL,
+  `kind` LONGTEXT NOT NULL,
+  `description` LONGTEXT NULL,
+  `order_id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NULL,
+  `booking_id` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NULL,
+  `created_by` CHAR(36) CHARACTER SET ascii COLLATE ascii_bin NULL,
+  `idempotency_key` VARCHAR(255) NULL,
+  `created_at` DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `wallet_transactions_idempotency_key_uq` (`idempotency_key`),
+  KEY `idx_wallet_tx_user_created` (`user_id`, `created_at`),
+  CONSTRAINT `wallet_transactions_user_id_fkey` FOREIGN KEY (`user_id`) REFERENCES `auth_users` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;

@@ -8,6 +8,7 @@ import {
 } from "./customer-email.ts";
 import { recordRedemption } from "./voucher.ts";
 import { redeemCardAssignments } from "./card-redeem.ts";
+import { walletApply } from "./wallet.ts";
 
 export interface FulfillResult {
   ok: boolean;
@@ -229,12 +230,31 @@ export async function fulfillPaypalOrder(
     }
   }
 
+  // Guthaben-Aufladung: credit the customer balance (idempotent per order position)
+  for (const p of items ?? []) {
+    if (p.item_type !== "wallet_topup") continue;
+    const r = await walletApply(admin, {
+      user_id: userId,
+      amount: Number(p.line_total ?? p.unit_price ?? 0),
+      kind: "topup",
+      description: `Aufladung per PayPal (Bestellung ${order.order_number ?? order.id})`,
+      order_id: order.id,
+      idempotency_key: `topup-${order.id}-${p.id}`,
+    });
+    if (!r.ok) {
+      console.error("[fulfillPaypalOrder] wallet top-up failed", r.error);
+      return { ok: false, reason: "wallet_topup_failed" };
+    }
+  }
+  const isTopupOnly = (items ?? []).length > 0 && (items ?? []).every((p: any) => p.item_type === "wallet_topup");
+
   await admin
     .from("orders")
     .update({ status: "paid", paid_at: new Date().toISOString() })
     .eq("id", order.id);
 
-  await admin.from("cart_items").delete().eq("user_id", userId);
+  // A top-up must not wipe a cart the customer is still filling.
+  if (!isTopupOnly) await admin.from("cart_items").delete().eq("user_id", userId);
 
   if (order.voucher_id) {
     await recordRedemption(admin, {

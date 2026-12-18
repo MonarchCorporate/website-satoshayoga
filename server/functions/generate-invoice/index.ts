@@ -163,7 +163,7 @@ export default (async (req) => {
 
     // Footer with company info
     let fy = 180;
-    draw(`Zahlungsmethode: ${order.payment_method === "invoice" ? "Auf Rechnung" : (order.payment_method ?? "-")}`, 40, fy);
+    draw(`Zahlungsmethode: ${({ invoice: "Auf Rechnung", wallet: "Guthaben", paypal: "PayPal", voucher: "Gutschein", card_credit: "Karten-Guthaben" } as Record<string, string>)[order.payment_method ?? ""] ?? (order.payment_method ?? "-")}`, 40, fy);
     fy -= 14;
     const invoicePaymentDays = Number(c.invoice_payment_days ?? 14);
     if (order.payment_method === "invoice" && order.status !== "paid") {

@@ -201,6 +201,30 @@ export default function AdminOrders() {
     setItems((data as OrderItem[]) ?? []);
   };
 
+  const refundToWallet = async () => {
+    if (!opened) return;
+    const input = prompt(
+      `Betrag, der dem Kundenkonto als Guthaben gutgeschrieben wird (max. ${Number(opened.total).toFixed(2).replace(".", ",")} €):`,
+      Number(opened.total).toFixed(2).replace(".", ","),
+    );
+    if (input === null) return;
+    const amount = Number(input.replace(",", "."));
+    if (!Number.isFinite(amount) || amount <= 0) { toast.error("Ungültiger Betrag"); return; }
+    setBusy(true);
+    const { data, error } = await supabase.functions.invoke("wallet-admin", {
+      body: { action: "refund_order", order_id: opened.id, amount },
+    });
+    setBusy(false);
+    if (error || (data as any)?.error) {
+      toast.error("Fehlgeschlagen: " + ((data as any)?.error ?? error?.message));
+      return;
+    }
+    const full = amount >= Number(opened.total) - 0.001;
+    toast.success(`${amount.toFixed(2).replace(".", ",")} € als Guthaben erstattet. Neues Guthaben: ${Number((data as any).balance).toFixed(2).replace(".", ",")} €`);
+    if (full) setOpened({ ...opened, status: "refunded" });
+    fetchOrders();
+  };
+
   const updateStatus = async (status: OrderStatus) => {
     if (!opened) return;
     setBusy(true);
@@ -422,7 +446,7 @@ export default function AdminOrders() {
                     {statusLabel[opened.status]}
                   </Badge>
                   <div className="mt-2">
-                    Zahlungsmethode: {opened.payment_method ?? "–"}
+                    Zahlungsmethode: {opened.payment_method === "wallet" ? "Guthaben" : opened.payment_method === "invoice" ? "Rechnung" : opened.payment_method === "paypal" ? "PayPal" : (opened.payment_method ?? "–")}
                   </div>
                   <div>
                     Bezahlt am:{" "}
@@ -631,6 +655,11 @@ export default function AdminOrders() {
                 disabled={busy}
               >
                 Stornieren
+              </Button>
+            )}
+            {opened?.status === "paid" && (
+              <Button variant="outline" onClick={refundToWallet} disabled={busy}>
+                Als Guthaben erstatten
               </Button>
             )}
             {opened?.status === "paid" && (

@@ -1,6 +1,7 @@
 // Ported from supabase/functions (Deno) by scripts/port_functions.py
 import { __env } from "../../src/fn-env";
 import { createClient } from "../../src/supabase-server";
+import { walletApply, courseLabel, eur } from "../_shared/wallet.ts";
 import { getPaypalAccessToken, loadPaypalConfig, paypalBaseUrl } from "../_shared/paypal.ts";
 import { triggerCustomerEmail, formatDate, formatTime, formatMoney } from "../_shared/customer-email.ts";
 
@@ -62,6 +63,9 @@ export default (async (req) => {
     const start = new Date((booking as any).courses.start_time);
     const hoursUntil = (start.getTime() - Date.now()) / (1000 * 60 * 60);
     const eligible = hoursUntil >= 24;
+    // Admin: Rückerstattung als Guthaben aufs Kundenkonto (statt PayPal), auch kurzfristig.
+    const toWallet = isAdmin && body.refund_to_wallet === true;
+    const doRefund = eligible || toWallet;
 
     // ATOMIC transition: only exactly one concurrent request can flip confirmed → cancelled.
     // If no row is returned, another request already cancelled it – abort without any refund.
@@ -77,10 +81,10 @@ export default (async (req) => {
       return json({ error: "Buchung ist bereits storniert" }, 409);
     }
 
-    let refundType: "none" | "card_credit" | "paypal" | "manual" | "voucher" = "none";
+    let refundType: "none" | "card_credit" | "paypal" | "manual" | "voucher" | "wallet" = "none";
     let refundDetails: any = null;
 
-    if (eligible) {
+    if (doRefund) {
       // Card-paid → restore credit
       if (booking.paid_with_card && booking.card_id) {
         const { data: newRemaining, error: rErr } = await admin.rpc(
@@ -125,6 +129,30 @@ export default (async (req) => {
           }
         } catch (_e) {
           // best-effort
+        }
+      }
+
+      // Guthaben: mit Guthaben bezahlte Buchungen immer, andere auf Wunsch des Admins
+      if (
+        (refundType === "none" || refundType === "voucher") &&
+        !booking.paid_with_card &&
+        Number(booking.amount_paid) > 0 &&
+        (booking.payment_method === "wallet" || toWallet)
+      ) {
+        const w = await walletApply(admin, {
+          user_id: booking.user_id,
+          amount: Number(booking.amount_paid),
+          kind: "refund",
+          description: `Erstattung Stornierung: ${courseLabel((booking as any).courses)}`,
+          booking_id: booking.id,
+          idempotency_key: `refund-booking-${booking.id}`,
+        });
+        if (w.ok) {
+          refundDetails = { ...(refundDetails ?? {}), wallet_amount: Number(booking.amount_paid), new_balance: w.balance };
+          refundType = "wallet";
+        } else {
+          refundType = "manual";
+          refundDetails = { ...(refundDetails ?? {}), note: "Guthaben-Gutschrift fehlgeschlagen: " + w.error };
         }
       }
 
@@ -186,7 +214,7 @@ export default (async (req) => {
     }
 
     // Flag refunded if we actually did something
-    if (eligible && refundType !== "none") {
+    if (doRefund && refundType !== "none") {
       await admin.from("bookings").update({ refunded: true }).eq("id", booking.id);
     }
 
@@ -208,6 +236,8 @@ export default (async (req) => {
               ? "Deine Karte wurde um eine Stunde gutgeschrieben."
               : refundType === "voucher"
               ? "Dein Gutschein wurde wieder freigegeben und kann erneut eingelöst werden."
+              : refundType === "wallet"
+              ? `Der Betrag von ${eur(Number(booking.amount_paid))} wurde deinem Guthaben im Kundenkonto gutgeschrieben.`
               : refundType === "paypal"
               ? `Eine Rückerstattung von ${formatMoney(Number(booking.amount_paid))} wurde via PayPal veranlasst.`
               : refundType === "manual"

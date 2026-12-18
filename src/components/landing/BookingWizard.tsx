@@ -18,7 +18,7 @@ import { format, parseISO } from "date-fns";
 import { de } from "date-fns/locale";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
-import { CheckCircle2, ChevronLeft, CreditCard, Loader2, Ticket, X } from "lucide-react";
+import { CheckCircle2, ChevronLeft, CreditCard, Loader2, Ticket, Wallet, X } from "lucide-react";
 import { PrivacyConsent } from "@/components/PrivacyConsent";
 
 type CourseRow = {
@@ -73,6 +73,7 @@ export default function BookingWizard({ course, open, onOpenChange, freeSeats }:
   const [voucher, setVoucher] = useState<AppliedVoucher | null>(null);
   const [voucherValidating, setVoucherValidating] = useState(false);
   const [privacyAccepted, setPrivacyAccepted] = useState(false);
+  const [walletBalance, setWalletBalance] = useState(0);
   const maxSeats = Math.max(1, Math.min(freeSeats ?? 5, 5));
   const [seats, setSeats] = useState(1);
   useEffect(() => {
@@ -229,12 +230,17 @@ export default function BookingWizard({ course, open, onOpenChange, freeSeats }:
         (c: any) => !c.expires_at || new Date(c.expires_at) > new Date()
       ) as ClassCard[];
       setCards(valid);
-      if (!cardsAllowed) {
-        setPaymentChoice("paypal");
-        return;
-      }
-      // Default selection: existing card if available, else PayPal
-      if (valid.length > 0) setPaymentChoice(`card:${valid[0].id}`);
+      const { data: w } = await supabase
+        .from("customer_wallets")
+        .select("balance")
+        .eq("user_id", user.id)
+        .maybeSingle();
+      const bal = Number(w?.balance ?? 0);
+      setWalletBalance(bal);
+      const walletCovers = bal > 0 && bal + 0.001 >= Number(course.price) * seats;
+      // Default selection: existing card first, then balance (if it covers the price), else PayPal
+      if (cardsAllowed && valid.length > 0) setPaymentChoice(`card:${valid[0].id}`);
+      else if (walletCovers) setPaymentChoice("wallet");
       else setPaymentChoice("paypal");
     };
     loadCards();
@@ -441,6 +447,19 @@ export default function BookingWizard({ course, open, onOpenChange, freeSeats }:
             (freeData as any)?.error || freeErr?.message || "Buchung fehlgeschlagen",
           );
         }
+        setStep("done");
+        return;
+      }
+
+      // Bezahlung mit Kundenguthaben (nur angemeldete Kund:innen)
+      if (paymentChoice === "wallet" && !isGuest) {
+        const { data: wData, error: wErr } = await supabase.functions.invoke("create-order", {
+          body: { payment_method: "wallet", billing, voucher_code: voucher?.code ?? null },
+        });
+        if (wErr || (wData as any)?.error) {
+          throw new Error((wData as any)?.error || wErr?.message || "Buchung fehlgeschlagen");
+        }
+        setWalletBalance((b) => Math.max(0, b - finalPrice));
         setStep("done");
         return;
       }
@@ -803,6 +822,33 @@ export default function BookingWizard({ course, open, onOpenChange, freeSeats }:
                     )}
                   </label>
                 ))}
+
+                {user && walletBalance > 0 && (() => {
+                  const walletPrice = Number(course.price) * seats - (voucher ? Math.min(voucher.discount_amount, Number(course.price) * seats) : 0);
+                  const enough = walletBalance + 0.001 >= walletPrice;
+                  return (
+                    <label
+                      className={cn(
+                        "flex items-center gap-3 border border-[hsl(var(--border))]/40 rounded p-3",
+                        enough
+                          ? "cursor-pointer hover:bg-[hsl(var(--secondary))]/40"
+                          : "opacity-50 cursor-not-allowed pointer-events-none"
+                      )}
+                    >
+                      <RadioGroupItem value="wallet" disabled={!enough} />
+                      <Wallet className="h-4 w-4 text-[hsl(var(--primary))]" />
+                      <div className="flex-1">
+                        <p className="text-sm font-medium text-[hsl(var(--foreground))]">Mit Guthaben bezahlen</p>
+                        <p className="text-xs text-[hsl(var(--muted-foreground))]">
+                          {enough
+                            ? `Verfügbar: ${walletBalance.toFixed(2).replace(".", ",")} €`
+                            : `Guthaben reicht nicht (${walletBalance.toFixed(2).replace(".", ",")} €) – im Kundenbereich aufladen`}
+                        </p>
+                      </div>
+                      <span className="text-sm text-[hsl(var(--primary))]">€{Math.max(0, walletPrice).toFixed(2)}</span>
+                    </label>
+                  );
+                })()}
 
                 <label className="flex items-center gap-3 border border-[hsl(var(--border))]/40 rounded p-3 cursor-pointer hover:bg-[hsl(var(--secondary))]/40">
                   <RadioGroupItem value="paypal" />

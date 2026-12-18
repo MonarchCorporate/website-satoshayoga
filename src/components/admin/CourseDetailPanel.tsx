@@ -464,6 +464,10 @@ export default function CourseDetailPanel({ open, onOpenChange, course, onEdit, 
                             ? "Rechnung"
                             : b.payment_method === "admin_grant"
                             ? "Kostenlos (Backoffice)"
+                            : b.payment_method === "wallet"
+                            ? "Guthaben"
+                            : b.payment_method === "paypal"
+                            ? "PayPal"
                             : (b.payment_method ?? "–")}
                           {isUnpaid(b) && (
                             <span className="text-destructive font-medium">

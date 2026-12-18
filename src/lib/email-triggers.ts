@@ -218,6 +218,23 @@ export const EMAIL_TRIGGERS: EmailTriggerDef[] = [
     `),
   },
   {
+    trigger_key: "wallet_credited",
+    category: "Bestellungen",
+    display_name: "Guthaben gutgeschrieben",
+    description:
+      "Wird verschickt, wenn das Studio dem Kundenkonto Guthaben gutschreibt (z. B. Rückerstattung als Guthaben).",
+    default_subject: "{{amount}} wurden deinem Guthaben gutgeschrieben",
+    placeholders: ["customer_first_name", "amount", "reason", "balance", "dashboard_url"],
+    default_body_html: wrap(`
+      ${heading("Guthaben gutgeschrieben")}
+      <p>Hallo {{customer_first_name}},</p>
+      <p>wir haben deinem Kundenkonto <strong>{{amount}}</strong> gutgeschrieben.</p>
+      <p>Grund: {{reason}}</p>
+      <p>Dein aktuelles Guthaben: <strong>{{balance}}</strong>. Du kannst es bei deiner nächsten Buchung als Zahlungsart wählen.</p>
+      ${button("Zum Kundenbereich", "dashboard_url")}
+    `),
+  },
+  {
     trigger_key: "course_cancelled",
     category: "Buchung",
     display_name: "Kursabsage (durch Studio)",

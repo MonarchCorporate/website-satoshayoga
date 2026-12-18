@@ -9,6 +9,7 @@ export default function CheckoutReturn() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const [state, setState] = useState<"loading" | "ok" | "error">("loading");
+  const isTopup = params.get("topup") === "1";
   const [result, setResult] = useState<{
     order_number?: string;
     invoice_pdf_url?: string;
@@ -61,8 +62,13 @@ export default function CheckoutReturn() {
             <>
               <CheckCircle2 className="h-16 w-16 text-primary mx-auto" />
               <h2 className="font-display text-2xl font-semibold">
-                Zahlung erfolgreich!
+                {isTopup ? "Guthaben aufgeladen!" : "Zahlung erfolgreich!"}
               </h2>
+              {isTopup && (
+                <p className="text-muted-foreground">
+                  Dein Guthaben steht dir ab sofort zur Verfügung – wähle beim Buchen einfach „Mit Guthaben bezahlen".
+                </p>
+              )}
               {result.order_number && (
                 <p className="text-muted-foreground">
                   Bestellnummer:{" "}

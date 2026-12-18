@@ -159,14 +159,30 @@ export async function ensureWaitlistTemplate() {
     }
     return;
   }
+  await insertTemplate(db, def);
+}
+
+/** Templates for triggers added after the migration: create once if missing. */
+export async function ensureNewTemplates() {
+  await ensureWaitlistTemplate();
+  const db = admin();
+  for (const key of ["wallet_credited"]) {
+    const def = EMAIL_TRIGGERS.find((t) => t.trigger_key === key);
+    if (!def) continue;
+    const { data } = await db.from("email_templates").select("id").eq("trigger_key", key).maybeSingle();
+    if (!data) await insertTemplate(db, def);
+  }
+}
+
+async function insertTemplate(db: any, def: (typeof EMAIL_TRIGGERS)[number]) {
   const { error } = await db.from("email_templates").insert({
     name: def.display_name,
-    trigger_key: TRIGGER,
+    trigger_key: def.trigger_key,
     subject: def.default_subject,
     body_html: def.default_body_html,
     is_active: true,
     description: def.description,
   });
-  if (error) console.error("[waitlist] could not create e-mail template", error);
-  else console.log("[waitlist] e-mail template created");
+  if (error) console.error(`[templates] could not create e-mail template ${def.trigger_key}`, error);
+  else console.log(`[templates] e-mail template ${def.trigger_key} created`);
 }

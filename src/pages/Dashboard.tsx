@@ -11,8 +11,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { toast } from "sonner";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
+import WalletSection from "@/components/WalletSection";
 
 export default function Dashboard() {
+  const [walletRefresh, setWalletRefresh] = useState(0);
   const { user } = useAuth();
   const [bookings, setBookings] = useState<any[]>([]);
   const [cards, setCards] = useState<any[]>([]);
@@ -85,7 +87,7 @@ export default function Dashboard() {
     const willRefund = hoursUntil >= 24;
     if (!confirm(
       willRefund
-        ? "Möchtest du diese Buchung wirklich stornieren? Du erhältst eine Rückerstattung bzw. dein Karten-Guthaben zurück."
+        ? "Möchtest du diese Buchung wirklich stornieren? Du erhältst eine Rückerstattung bzw. dein Karten- oder Konto-Guthaben zurück."
         : "Achtung: Stornierung weniger als 24 Stunden vor Kursbeginn.\n\n• Keine Rückerstattung des Kursbetrags\n• Keine Gutschrift auf deine Karte (Kontingent verfällt)\n• Dein Platz verfällt ersatzlos\n\nTrotzdem stornieren?"
     )) return;
 
@@ -104,12 +106,15 @@ export default function Dashboard() {
       const msg =
         refundType === "card_credit"
           ? "Storniert – Karten-Guthaben zurückgebucht."
+          : refundType === "wallet"
+          ? "Storniert – der Betrag wurde deinem Guthaben gutgeschrieben."
           : refundType === "paypal"
           ? "Storniert – Rückerstattung via PayPal veranlasst."
           : refundType === "manual"
           ? "Storniert – Rückerstattung wird manuell bearbeitet."
           : "Storniert – keine Rückerstattung (weniger als 24 Stunden vorher).";
       toast.success(msg);
+      if (refundType === "wallet") setWalletRefresh((n) => n + 1);
       setBookings((prev) =>
         prev.map((b) =>
           b.id === booking.id ? { ...b, status: "cancelled", refunded: refundType !== "none" } : b
@@ -201,6 +206,8 @@ END:VCALENDAR`;
   return (
     <div className="container max-w-3xl py-8">
       <h1 className="font-display text-4xl font-semibold mb-8 text-center">Mein Bereich</h1>
+
+      <WalletSection userId={user.id} refreshKey={walletRefresh} />
 
       {/* Class Cards */}
       <section className="mb-10">

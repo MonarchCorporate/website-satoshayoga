@@ -22,6 +22,7 @@ const paymentLabel = (b: any) => {
     case "invoice": return "Rechnung";
     case "voucher": return "Gutschein";
     case "card_credit": return "Karte (Guthaben)";
+    case "wallet": return "Kundenguthaben";
     case "admin_grant": return "Manuell (Admin)";
     case "sofort": return "Sofort";
     case "klarna": return "Klarna";
@@ -100,9 +101,19 @@ export default function AdminBookings() {
         orderMap = Object.fromEntries((orders ?? []).map((o: any) => [o.id, o]));
       }
 
+      // Bookings refunded as customer balance ("Guthaben")
+      const walletRefunded = new Set<string>();
+      const { data: wtx } = await supabase
+        .from("wallet_transactions")
+        .select("booking_id")
+        .eq("kind", "refund")
+        .not("booking_id", "is", null);
+      for (const t of (wtx ?? []) as any[]) walletRefunded.add(t.booking_id);
+
       if (cancelled) return;
       setBookings(rows.map((r: any) => ({
         ...r,
+        refunded_to_wallet: walletRefunded.has(r.id),
         profiles: profileMap[r.user_id],
         courses: courseMap[r.course_id],
         order: r.order_id ? orderMap[r.order_id] : null,
@@ -217,6 +228,20 @@ export default function AdminBookings() {
     toast.success(refunded ? "Als erstattet markiert." : "Erstattung zurückgesetzt.");
   };
 
+  const refundToWallet = async (b: any) => {
+    const amount = Number(b.amount_paid).toFixed(2).replace(".", ",");
+    if (!confirm(`${amount} € dem Kundenkonto als Guthaben gutschreiben?`)) return;
+    const { data, error } = await supabase.functions.invoke("wallet-admin", {
+      body: { action: "refund_booking", booking_id: b.id },
+    });
+    if (error || (data as any)?.error) {
+      toast.error("Fehlgeschlagen: " + ((data as any)?.error ?? error?.message));
+      return;
+    }
+    setBookings((prev) => prev.map((x) => (x.id === b.id ? { ...x, refunded: true, refunded_to_wallet: true } : x)));
+    toast.success(`${amount} € als Guthaben erstattet.`);
+  };
+
   const reactivateBooking = async (b: any) => {
     if (!confirm("Diese Buchung wieder auf 'Bestätigt' setzen? Ein evtl. bereits ausgeführter Refund wird dadurch nicht rückgängig gemacht.")) return;
     const { error } = await supabase.from("bookings").update({ status: "confirmed" }).eq("id", b.id);
@@ -266,7 +291,7 @@ export default function AdminBookings() {
               </TableCell>
               <TableCell>
                 {b.refunded ? (
-                  <Badge variant="default">Erstattet</Badge>
+                  <Badge variant="default">{b.refunded_to_wallet ? "Als Guthaben erstattet" : "Erstattet"}</Badge>
                 ) : b.paid_with_card ? (
                   <Badge variant="secondary">Guthaben zurück</Badge>
                 ) : Number(b.amount_paid) === 0 ? (
@@ -283,6 +308,11 @@ export default function AdminBookings() {
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
                     <DropdownMenuLabel>Erstattungsstatus</DropdownMenuLabel>
+                    {!b.refunded && !b.paid_with_card && Number(b.amount_paid) > 0 && (
+                      <DropdownMenuItem onClick={() => refundToWallet(b)}>
+                        Als Guthaben erstatten ({Number(b.amount_paid).toFixed(2).replace(".", ",")} €)
+                      </DropdownMenuItem>
+                    )}
                     {b.refunded ? (
                       <DropdownMenuItem onClick={() => setRefunded(b, false)}>
                         Als „nicht erstattet" markieren

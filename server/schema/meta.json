@@ -4873,6 +4873,188 @@
      "check": null
     }
    ]
+  },
+  "customer_wallets": {
+   "columns": {
+    "user_id": {
+     "type": "uuid",
+     "nullable": false,
+     "default": null
+    },
+    "balance": {
+     "type": "numeric",
+     "nullable": false,
+     "default": {
+      "kind": "literal",
+      "value": 0
+     }
+    },
+    "created_at": {
+     "type": "timestamptz",
+     "nullable": false,
+     "default": {
+      "kind": "now"
+     }
+    },
+    "updated_at": {
+     "type": "timestamptz",
+     "nullable": false,
+     "default": {
+      "kind": "now"
+     }
+    }
+   },
+   "pk": [
+    "user_id"
+   ],
+   "unique": [],
+   "fks": [
+    {
+     "name": "customer_wallets_user_id_fkey",
+     "columns": [
+      "user_id"
+     ],
+     "refTable": "auth_users",
+     "refColumns": [
+      "id"
+     ],
+     "onDelete": "CASCADE"
+    }
+   ],
+   "indexes": [],
+   "policies": [
+    {
+     "name": "Admins view wallets",
+     "cmd": "SELECT",
+     "roles": [
+      "authenticated"
+     ],
+     "using": "(@role_admin = 1)",
+     "check": null
+    },
+    {
+     "name": "Users view own wallet",
+     "cmd": "SELECT",
+     "roles": [
+      "authenticated"
+     ],
+     "using": "(@uid = user_id)",
+     "check": null
+    }
+   ]
+  },
+  "wallet_transactions": {
+   "columns": {
+    "id": {
+     "type": "uuid",
+     "nullable": false,
+     "default": {
+      "kind": "uuid"
+     }
+    },
+    "user_id": {
+     "type": "uuid",
+     "nullable": false,
+     "default": null
+    },
+    "amount": {
+     "type": "numeric",
+     "nullable": false,
+     "default": null
+    },
+    "balance_after": {
+     "type": "numeric",
+     "nullable": false,
+     "default": null
+    },
+    "kind": {
+     "type": "text",
+     "nullable": false,
+     "default": null
+    },
+    "description": {
+     "type": "text",
+     "nullable": true,
+     "default": null
+    },
+    "order_id": {
+     "type": "uuid",
+     "nullable": true,
+     "default": null
+    },
+    "booking_id": {
+     "type": "uuid",
+     "nullable": true,
+     "default": null
+    },
+    "created_by": {
+     "type": "uuid",
+     "nullable": true,
+     "default": null
+    },
+    "idempotency_key": {
+     "type": "text",
+     "nullable": true,
+     "default": null
+    },
+    "created_at": {
+     "type": "timestamptz",
+     "nullable": false,
+     "default": {
+      "kind": "now"
+     }
+    }
+   },
+   "pk": [
+    "id"
+   ],
+   "unique": [
+    [
+     "idempotency_key"
+    ]
+   ],
+   "fks": [
+    {
+     "name": "wallet_transactions_user_id_fkey",
+     "columns": [
+      "user_id"
+     ],
+     "refTable": "auth_users",
+     "refColumns": [
+      "id"
+     ],
+     "onDelete": "CASCADE"
+    }
+   ],
+   "indexes": [
+    {
+     "name": "idx_wallet_tx_user_created",
+     "columns": [
+      "user_id",
+      "created_at"
+     ]
+    }
+   ],
+   "policies": [
+    {
+     "name": "Admins view wallet transactions",
+     "cmd": "SELECT",
+     "roles": [
+      "authenticated"
+     ],
+     "using": "(@role_admin = 1)",
+     "check": null
+    },
+    {
+     "name": "Users view own wallet transactions",
+     "cmd": "SELECT",
+     "roles": [
+      "authenticated"
+     ],
+     "using": "(@uid = user_id)",
+     "check": null
+    }
+   ]
   }
  },
  "views": {
@@ -5057,6 +5239,7 @@
   "class_cards",
   "company_settings",
   "course_templates",
+  "customer_wallets",
   "email_send_log",
   "email_settings",
   "email_templates",
@@ -5084,6 +5267,7 @@
   "video_lessons",
   "video_lesson_progress",
   "voucher_redemptions",
-  "waitlist_entries"
+  "waitlist_entries",
+  "wallet_transactions"
  ]
 }

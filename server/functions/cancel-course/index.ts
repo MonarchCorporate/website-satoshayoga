@@ -7,6 +7,7 @@ import { __env } from "../../src/fn-env";
 // - veranlasst PayPal-Refund (best effort)
 // - sendet course_cancelled E-Mail an alle betroffenen Kunden
 import { createClient } from "../../src/supabase-server";
+import { walletApply, eur, courseLabel } from "../_shared/wallet.ts";
 import { getPaypalAccessToken, loadPaypalConfig, paypalBaseUrl } from "../_shared/paypal.ts";
 import { triggerCustomerEmail, formatDate, formatTime } from "../_shared/customer-email.ts";
 
@@ -74,6 +75,8 @@ export default (async (req) => {
         }
       }
 
+      const courseWalletLabel = courseLabel(course);
+
       // Kurs als abgesagt markieren
       await admin.from("courses").update({ is_cancelled: true }).eq("id", courseId);
 
@@ -89,7 +92,7 @@ export default (async (req) => {
       let paypalToken: string | null = null;
 
       for (const b of bookings ?? []) {
-        let refundType: "none" | "card_credit" | "paypal" | "manual" = "none";
+        let refundType: "none" | "card_credit" | "paypal" | "manual" | "wallet" = "none";
         let refundInfo = "";
 
         // Karten-Rückbuchung
@@ -101,6 +104,22 @@ export default (async (req) => {
           if (!rErr && newRemaining !== null && newRemaining !== undefined) {
             refundType = "card_credit";
             refundInfo = "Deine Karte wurde um eine Stunde gutgeschrieben.";
+          }
+        } else if (b.payment_method === "wallet" && Number(b.amount_paid) > 0) {
+          const w = await walletApply(admin, {
+            user_id: b.user_id,
+            amount: Number(b.amount_paid),
+            kind: "refund",
+            description: `Erstattung Kursabsage: ${courseWalletLabel}`,
+            booking_id: b.id,
+            idempotency_key: `refund-booking-${b.id}`,
+          });
+          if (w.ok) {
+            refundType = "wallet";
+            refundInfo = `Der Betrag von ${eur(Number(b.amount_paid))} wurde deinem Guthaben im Kundenkonto gutgeschrieben.`;
+          } else {
+            refundType = "manual";
+            refundInfo = "Die Rückerstattung wird manuell bearbeitet.";
           }
         } else if (b.payment_method === "paypal" && b.payment_id) {
           try {

@@ -8,6 +8,8 @@ import {
   rollbackCardAssignments,
   type CardAssignmentInput,
 } from "../_shared/card-redeem.ts";
+import { triggerCustomerEmail, formatDate, formatTime, formatMoney } from "../_shared/customer-email.ts";
+import { walletApply, walletBalance, eur, courseLabel } from "../_shared/wallet.ts";
 
 
 const corsHeaders = {
@@ -221,13 +223,23 @@ export default (async (req) => {
     // Rechnungskauf: erlaubt Bestellungen mit Restbetrag > 0.
     // Sonst (0 €-Fall via Karten/Gutschein) wird payment_method automatisch auf "invoice" gesetzt.
     const isInvoicePurchase = payment_method === "invoice" && Number(total.toFixed(2)) > 0;
-    if (!isInvoicePurchase && Number(total.toFixed(2)) > 0) {
+    // Bezahlung mit Kundenguthaben: voller Restbetrag muss gedeckt sein.
+    const isWalletPurchase = payment_method === "wallet" && Number(total.toFixed(2)) > 0;
+    if (isWalletPurchase) {
+      const bal = await walletBalance(admin, user.id);
+      if (bal + 0.001 < Number(total.toFixed(2))) {
+        return json({ error: `Dein Guthaben reicht nicht aus (verfügbar: ${eur(bal)}, benötigt: ${eur(total)}).` }, 400);
+      }
+    }
+    if (!isInvoicePurchase && !isWalletPurchase && Number(total.toFixed(2)) > 0) {
       return json({
         error: "Diese Bestellung erfordert eine Zahlung. Bitte via PayPal abschließen.",
       }, 400);
     }
     // 0-€-Bestellungen korrekt kennzeichnen: Gutschein bzw. Karten-Guthaben statt "Rechnung"
-    const effective_payment_method = isInvoicePurchase
+    const effective_payment_method = isWalletPurchase
+      ? "wallet"
+      : isInvoicePurchase
       ? "invoice"
       : voucherCodeStored
         ? "voucher"
@@ -275,6 +287,7 @@ export default (async (req) => {
     if (itemsErr) return json({ error: itemsErr.message }, 500);
 
     // Redeem card assignments FIRST — atomically per course. Rolls back on failure.
+    let redeemedCardBookings: any[] = [];
     if (cardValidation.assignments && cardValidation.assignments.length > 0) {
       const redeem = await redeemCardAssignments(admin, user.id, cardValidation.assignments);
       if (!redeem.ok) {
@@ -282,6 +295,34 @@ export default (async (req) => {
         await admin.from("order_items").delete().eq("order_id", order.id);
         await admin.from("orders").delete().eq("id", order.id);
         return json({ error: redeem.error }, 400);
+      }
+      redeemedCardBookings = redeem.bookings ?? [];
+    }
+
+    // Guthaben abbuchen (atomar; schlägt fehl, wenn es inzwischen nicht mehr reicht)
+    if (isWalletPurchase) {
+      const what = positions
+        .filter((p) => !p._card_assigned)
+        .map((p) => {
+          if (p.item_type === "course_booking") {
+            const c = (cartItems as any[]).find((ci) => ci.id === p._cart_item_id)?.courses;
+            return courseLabel(c);
+          }
+          return p.name;
+        });
+      const debit = await walletApply(admin, {
+        user_id: user.id,
+        amount: -Number(total.toFixed(2)),
+        kind: "payment",
+        description: `${what.join(", ")} (Bestellung ${order.order_number ?? ""})`.replace(" ()", ""),
+        order_id: order.id,
+        idempotency_key: `order-${order.id}`,
+      });
+      if (!debit.ok) {
+        await rollbackCardAssignments(admin, redeemedCardBookings);
+        await admin.from("order_items").delete().eq("order_id", order.id);
+        await admin.from("orders").delete().eq("id", order.id);
+        return json({ error: debit.error }, 400);
       }
     }
 
@@ -291,6 +332,9 @@ export default (async (req) => {
     // Bei Rechnungskauf werden Karten/Buchungen/Video-Zugänge in "pending_payment" angelegt
     // und erst nach manueller Zahlungsfreigabe im Backoffice aktiviert.
     const bookingStatus = isInvoicePurchase ? "pending_payment" : "confirmed";
+    // Bei Guthaben-Zahlung mit Gutschein: tatsächlich bezahlten Anteil je Platz speichern,
+    // damit eine spätere Erstattung nicht mehr gutschreibt, als abgebucht wurde.
+    const paidFactor = isWalletPurchase && grossTotal > 0 ? total / grossTotal : 1;
     const cardStatus = isInvoicePurchase ? "pending_payment" : "active";
 
     if (shouldFulfill) {
@@ -301,7 +345,7 @@ export default (async (req) => {
             user_id: user.id,
             course_id: p.course_id,
             status: bookingStatus as any,
-            amount_paid: p.unit_price,
+            amount_paid: Math.round(p.unit_price * paidFactor * 100) / 100,
             payment_method: effective_payment_method,
             paid_with_card: false,
             card_id: null,
@@ -372,8 +416,8 @@ export default (async (req) => {
         }
       }
 
-      // If nothing left to pay (only cards used), mark order as paid
-      if (Number(total.toFixed(2)) === 0) {
+      // If nothing left to pay (only cards used) or paid from the balance, mark order as paid
+      if (Number(total.toFixed(2)) === 0 || isWalletPurchase) {
         await admin
           .from("orders")
           .update({ status: "paid", paid_at: new Date().toISOString() })
@@ -412,6 +456,41 @@ export default (async (req) => {
       invoice_pdf_url = invJson.signed_url;
     } catch (_e) {
       // ignore
+    }
+
+    if (isWalletPurchase) {
+      try {
+        for (const p of positions) {
+          if (p.item_type !== "course_booking" || p._card_assigned || !p.course_id) continue;
+          const c = (cartItems as any[]).find((ci) => ci.id === p._cart_item_id)?.courses;
+          await triggerCustomerEmail(admin, {
+            user_id: user.id,
+            trigger_key: "booking_confirmation",
+            idempotency_key: `booking-${order.id}-${p._cart_item_id}`,
+            data: {
+              course_title: c?.title ?? p.name,
+              course_date: formatDate(c?.start_time),
+              course_time: `${formatTime(c?.start_time)} – ${formatTime(c?.end_time)}`,
+              course_location: c?.location ?? "",
+              instructor_name: "",
+              payment_method: "Guthaben",
+              amount_paid: formatMoney(Math.round(p.unit_price * paidFactor * 100) / 100),
+            },
+          });
+        }
+        await triggerCustomerEmail(admin, {
+          user_id: user.id,
+          trigger_key: "order_confirmation",
+          idempotency_key: `order-${order.id}`,
+          data: {
+            order_number: order.order_number ?? order.id,
+            order_total: formatMoney(Number(total.toFixed(2))),
+            invoice_url: invoice_pdf_url ?? "#",
+          },
+        });
+      } catch (_e) {
+        // best-effort
+      }
     }
 
     return json({
