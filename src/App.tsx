@@ -23,6 +23,7 @@ import AdminOverview from "@/pages/admin/AdminOverview";
 import AdminCourses from "@/pages/admin/AdminCourses";
 import AdminBookings from "@/pages/admin/AdminBookings";
 import AdminCustomers from "@/pages/admin/AdminCustomers";
+import AdminGuideWallet from "@/pages/admin/AdminGuideWallet";
 import AdminCards from "@/pages/admin/AdminCards";
 import AdminEmails from "@/pages/admin/AdminEmails";
 import AdminTrainers from "@/pages/admin/AdminTrainers";
@@ -121,6 +122,10 @@ const App = () => (
               <Route
                 path="/admin/customers"
                 element={<ProtectedRoute requireAdmin><AdminCustomers /></ProtectedRoute>}
+              />
+              <Route
+                path="/admin/anleitung/guthaben"
+                element={<ProtectedRoute requireAdmin><AdminGuideWallet /></ProtectedRoute>}
               />
               <Route
                 path="/admin/cards"

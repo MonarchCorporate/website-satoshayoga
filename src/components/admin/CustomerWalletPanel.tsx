@@ -4,7 +4,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
-import { Wallet } from "lucide-react";
+import { CircleHelp, Wallet } from "lucide-react";
+import { Link } from "react-router-dom";
 import { WalletHistory, eur, type WalletTx } from "@/components/WalletSection";
 
 /** Backoffice: a customer's balance, history and manual credit/debit (admins only). */
@@ -61,6 +62,9 @@ export default function CustomerWalletPanel({ userId }: { userId: string }) {
     <div className="space-y-3">
       <h3 className="font-display text-lg font-semibold flex items-center gap-2">
         <Wallet className="h-4 w-4 text-primary" /> Guthaben
+        <Link to="/admin/anleitung/guthaben" className="text-xs font-sans font-normal text-muted-foreground hover:text-primary inline-flex items-center gap-1">
+          <CircleHelp className="h-3.5 w-3.5" /> Anleitung
+        </Link>
         <span className="ml-auto font-sans text-base text-primary">{eur(balance)}</span>
       </h3>
       <div className="grid gap-2 sm:grid-cols-[8rem_1fr] items-end rounded-md border p-3">

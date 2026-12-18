@@ -763,7 +763,8 @@ export default function Checkout() {
                   !devMode &&
                   total > 0 &&
                   !(payment === "paypal" && paypalEnabled) &&
-                  payment !== "invoice"
+                  payment !== "invoice" &&
+                  payment !== "wallet"
                 }
               >
                 Weiter
@@ -841,7 +842,9 @@ export default function Checkout() {
             <div>
               <h4 className="font-semibold mb-1">Zahlungsart</h4>
               <p className="text-sm">
-                {payment === "paypal"
+                {total > 0 && payment === "wallet"
+                  ? "Guthaben"
+                  : payment === "paypal"
                   ? "PayPal"
                   : payment === "invoice"
                   ? `Auf Rechnung (${invoiceDays} Tage)`

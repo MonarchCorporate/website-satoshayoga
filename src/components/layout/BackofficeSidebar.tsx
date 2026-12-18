@@ -29,6 +29,7 @@ import {
   ShoppingCart,
   Megaphone,
   Wallet,
+  CircleHelp,
   Receipt,
   Ticket,
   Video,
@@ -110,6 +111,7 @@ export function BackofficeSidebar() {
         { title: "E-Mails", url: "/admin/emails", icon: Mail },
         { title: "Newsletter", url: "/admin/newsletter", icon: Megaphone },
         { title: "Einstellungen", url: "/admin/settings", icon: Settings },
+        { title: "Anleitung Guthaben", url: "/admin/anleitung/guthaben", icon: CircleHelp },
       ]
     : [];
 
