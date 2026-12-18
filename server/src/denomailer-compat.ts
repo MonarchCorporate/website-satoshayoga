@@ -7,7 +7,7 @@ type Conn = {
 };
 
 export class SMTPClient {
-  private transporter: nodemailer.Transporter;
+  private transporter: ReturnType<typeof nodemailer.createTransport>;
   constructor(opts: Conn) {
     const c = opts.connection;
     this.transporter = nodemailer.createTransport({
